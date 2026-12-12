@@ -4,7 +4,7 @@ One Record, Infinite Value.
 [폴더 구성]
 index.html, style.css, script.js : 사이트 전체
 config.js                        : Supabase 연결 정보 (프로젝트 주소 + Publishable key)
-assets/                          : PIP 그림, 로고, 활동 기록지 양식
+assets/                          : PIP 그림, 로고
 supabase/01_pinfinite_schema.sql : DB 표·권한 규칙 (먼저 실행)
 supabase/02_update.sql           : '해당 동아리원에게만 공개' 권한 (01 다음에 실행)
 supabase/03_update.sql           : 활동 유형 이름 수정, 동아리원만 기록 작성 (02 다음에 실행)

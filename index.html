@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>P∞INFINITE</title>
   <meta name="description" content="가천대학교 행정학과 학생들의 경험을 기록하고 잇는 지식 플랫폼 P∞INFINITE. 교육용 서비스.">
-  <link rel="stylesheet" href="style.css?v=final5">
+  <link rel="stylesheet" href="style.css?v=final10">
 </head>
 <body>
   <a class="skip" href="#main">본문으로</a>
@@ -50,6 +50,7 @@
           <p class="menu-user" id="menu-user">방문자</p>
           <p class="menu-meta" id="menu-meta"></p>
           <a href="#/archive" id="menu-archive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h14v11H5zM8 7.5V6h8v1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>MY ARCHIVE<span class="menu-sub">동아리 활동 기록</span></span></a>
+          <a href="#/profile" id="menu-account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 18.5c1.2-2.4 3.2-3.5 6-3.5s4.8 1.1 6 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>나의 계정</span></a>
           <a href="#/faculty" id="menu-faculty" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18V8l7-4 7 4v10M9 18v-5h6v5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>운영 현황</span></a>
           <details class="demo-menu"><summary>시연용 계정</summary><a href="#/demo">가상 사용자 전환</a><small>교육용 모의 로그인</small></details>
           <button type="button" id="menu-logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6H7v12h3M10 12h8M15 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>로그아웃</span></button>
@@ -296,7 +297,7 @@
           </header>
           <fieldset class="flow-card scope-box" id="record-scope">
             <legend>기록 유형</legend>
-            <p class="club-need" id="record-member-need" hidden><strong>동아리원만 기록을 작성할 수 있어요.</strong> 동아리를 고르고 비밀번호로 인증해 주세요.</p>
+            <p class="club-need" id="record-member-need" hidden><strong>학과 내 동아리 소속인만 기록을 작성할 수 있어요.</strong></p>
             <p class="scope-fixed"><strong>동아리 활동 기록</strong><small>동아리에서 함께한 활동을 기록해요.</small></p>
             <label id="record-club-wrap">소속 동아리
               <select id="record-club"></select>
@@ -505,8 +506,13 @@
             <button type="button" class="btn btn-text" id="ask-clear" hidden>전체 질문 기록 삭제</button>
           </aside>
           <div class="ask-main">
+            <div class="ask-tabs" role="tablist" aria-label="ASK PIP">
+              <button type="button" id="ask-tab-chat" data-ask-tab="chat" role="tab" aria-selected="true">챗봇</button>
+              <button type="button" id="ask-tab-qa" data-ask-tab="qa" role="tab" aria-selected="false">Q&amp;A</button>
+            </div>
             <button type="button" class="btn btn-line ask-side-toggle" id="ask-side-toggle" aria-expanded="false" aria-controls="ask-side">질문 기록</button>
             <div id="ask-thread" class="ask-thread"></div>
+            <div id="ask-qa" hidden></div>
             <form id="ask-form" class="ask-compose">
               <label class="sr-only" for="ask-input">질문</label>
               <textarea id="ask-input" rows="2" maxlength="2000" placeholder="PIP에게 궁금한 것을 물어보세요."></textarea>
@@ -537,6 +543,7 @@
               <a href="#/studio/clubs" data-studio="clubs">동아리 관리</a>
               <p class="side-label">자료</p>
               <a href="#/studio/knowledge" data-studio="knowledge">자료 관리</a>
+              <a href="#/studio/board" data-studio="board">Q&amp;A 답변</a>
               <p class="side-label">기록</p>
               <a href="#/studio/logs" data-studio="logs">운영기록</a>
             </nav>
@@ -569,7 +576,7 @@
         <div class="paper-doc prose">
           <p>이 웹사이트는 가천대학교 행정학과 수업에서 만든 교육용 서비스입니다. 실명, 학번, 전화번호는 받지 않습니다.</p>
           <p>가입할 때 가천대 메일 주소와 비밀번호, 닉네임을 받습니다. 비밀번호는 인증 서비스(Supabase)가 암호화해 보관하며, 운영진도 원래 비밀번호를 볼 수 없습니다. 학교 포털 비밀번호와는 다른 비밀번호를 써 주세요.</p>
-          <p>경험 기록·첨부파일·저장한 카드·도움이 됐어요는 서버에 저장됩니다. 작성한 기록은 기본적으로 나만 볼 수 있고, '행정학과 전체'로 공개를 요청해 관리자가 승인한 기록만 로그인한 학우에게 보입니다. ‘해당 동아리원에게만 공개’한 기록은 그 동아리원에게 바로 보입니다. 관리자도 비공개 기록은 볼 수 없습니다. AI 활용에 동의한 기록은 활동 정보와 첨부파일(내용 포함)이 AI 요약 서비스로 전송됩니다.</p>
+          <p>경험 기록·첨부파일·저장한 카드·도움이 됐어요는 서버에 저장됩니다. 작성한 기록은 기본적으로 나만 볼 수 있고, 나만 보기는 승인 없이 저장됩니다. '해당 동아리원에게만 공개'와 '행정학과 전체'는 관리자가 승인한 뒤에만 다른 사람에게 보입니다. 관리자도 비공개 기록은 볼 수 없습니다. AI 활용에 동의한 기록은 활동 정보와 첨부파일(내용 포함)이 AI 요약 서비스로 전송됩니다.</p>
           <p>질문·답변, ASK PIP 대화, 문의는 아직 이 브라우저에만 저장됩니다. 기록을 지우고 싶으면 내 기록에서 직접 삭제할 수 있습니다.</p>
           <p>샘플 동아리와 활동 내용은 모두 가상입니다. 실제 학생의 기록이나 학교 내부 자료를 넣지 않습니다.</p>
         </div>
@@ -599,6 +606,14 @@
     </div>
   </div>
 
+  <div id="saved-modal" class="modal" hidden>
+    <div class="modal-card saved-dialog" role="dialog" aria-modal="true" aria-labelledby="saved-modal-title">
+      <h2 id="saved-modal-title">임시저장</h2>
+      <p id="saved-modal-text"></p>
+      <button type="button" class="btn btn-blue" id="saved-modal-ok">확인</button>
+    </div>
+  </div>
+
   <div id="leave-modal" class="modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="leave-title">
       <h2 id="leave-title">저장하지 않은 답변</h2>
@@ -614,6 +629,6 @@
   <!-- 실서비스 연결: Supabase 라이브러리 → 연결 정보(config.js) → 사이트 코드 순서 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="script.js?v=final5"></script>
+  <script src="script.js?v=final10"></script>
 </body>
 </html>

@@ -108,19 +108,6 @@
     return data && data.clubId === clubId ? data : null;
   }
 
-  // 예은이 제공 저장소의 원본 공통 양식. 학생 경험카드 및 개인 첨부와 구분.
-  var ACTIVITY_TEMPLATE = {fileId:"LF01",title:"동아리 활동 기록지",category:"동아리 운영 및 인수인계",documentType:"동아리 활동 기록 양식",year:"2026",description:"활동 개요, 배경, 진행 과정, 결과, 시행착오 및 다음 기수에게 전달할 내용을 정리하는 양식입니다.",tags:["동아리","활동기록","인수인계","P-PASSPORT"],keywords:["인수인계서","활동 기록지","활동기록지","동아리 활동 기록지","양식"],filePath:"assets/library/행정학과_동아리_활동기록지.docx",registeredAt:"2026-12-10T00:49:55.000Z"};
-  function templateCardHtml(){
-    if(!canUseService())return "";
-    var f=ACTIVITY_TEMPLATE;
-    return '<article class="exp-card template-card"><span class="exp-tab">공통 양식 · DOCX</span><h3 class="exp-title">'+esc(f.title)+'</h3><p class="exp-meta">'+esc(f.category)+' · 팀 제작 양식</p><p class="exp-summary">'+esc(f.description)+'</p><div class="template-actions">'+templateDownloadHtml()+(canRecord()?'<a class="btn btn-line" href="#/record">웹에서 작성</a>':'')+'</div></article>';
-  }
-  function templateDownloadHtml(){return '<a class="btn btn-line" data-template-download="LF01" href="'+esc(ACTIVITY_TEMPLATE.filePath)+'" download="행정학과_동아리_활동기록지.docx">원본 DOCX 다운로드</a>';}
-  function templateMatches(params){
-    if(!canUseService())return false;
-    var cats=selectedValues(params,"cat"),tags=selectedValues(params,"tag"),q=(params.get("q")||"").trim().toLowerCase().replace(/\s+/g,"");
-    return (!cats.length || cats.indexOf(ACTIVITY_TEMPLATE.category)!==-1 || cats.indexOf("인수인계 작성")!==-1) && tags.every(function(t){return ACTIVITY_TEMPLATE.tags.indexOf(t)!==-1;}) && (!q || [ACTIVITY_TEMPLATE.title,ACTIVITY_TEMPLATE.category,ACTIVITY_TEMPLATE.description].concat(ACTIVITY_TEMPLATE.keywords,ACTIVITY_TEMPLATE.tags).join(" ").toLowerCase().replace(/\s+/g,"").indexOf(q)!==-1);
-  }
   // V4: 경험 정리 질문은 세 개, 모두 필수. situation(상황) 값은 지우지 않고 화면에서만 뺀다.
   var QUESTIONS = [
     ["action", "어떤 활동을 진행했나요?", "활동내역"],
@@ -128,10 +115,18 @@
     ["lesson", "활동을 통해 무엇을 배웠나요?", "배운 점"]
   ];
   var QUESTION_EXAMPLES = {
-    action: "ex. 팀원들과 장흥군의 인구·주거 현황을 조사하고, 노후주택과 문학 자원을 연결한 ‘문학 창작 플랫폼’을 정책으로 제안했어요.",
-    difficulty: "ex. 지역 자료가 여러 곳에 흩어져 있어 현황 조사에 시간이 오래 걸렸고, 팀원마다 다른 아이디어를 하나로 모으기 어려웠어요.",
-    lesson: "ex. 지역의 약점도 다른 자원과 연결하면 강점이 될 수 있다는 걸 배웠고, 조사 단계에서 역할을 나누는 게 중요하다는 걸 알게 됐어요."
+    action: "ex. 팀원들과 장흥군의 인구·주거 현황을 조사하고, 노후주택과 문학 자원을 연결한 ‘문학 창작 플랫폼’을 정책으로 제안함.",
+    difficulty: "ex. 지역 자료가 여러 곳에 흩어져 있어 현황 조사에 시간이 오래 걸렸고, 팀원마다 다른 아이디어를 하나로 모으기 어려웠음.",
+    lesson: "ex. 지역의 약점도 다른 자원과 연결하면 강점이 될 수 있음을 배움. 조사 단계에서 역할을 나누는 것이 중요함."
   };
+  var AI_MISSING_HINT = "자료에 존재하지 않습니다. 직접 기재해 주세요.";
+  function isAiMissingHint(value) {
+    return String(value || "").trim() === AI_MISSING_HINT;
+  }
+  function traceComparable(value) {
+    var text = String(value || "").trim();
+    return isAiMissingHint(text) ? "" : text;
+  }
   function answerText(record, key) {
     var value = String(record && record[key] || "").trim();
     // 이전 기록은 '어떤 활동'이 비어 있고 '상황'에만 내용이 있을 수 있다.
@@ -162,6 +157,8 @@
     faqMode: "ok",
     asks: [],
     askMode: "ok",
+    board: [],
+    boardMode: "ok",
     members: [],
     departments: [],
     clubs: [],
@@ -362,6 +359,7 @@
               faqPatched = true;
             }
           });
+          if (ensureExtraFaqs(state.faqs)) faqPatched = true;
           if (faqPatched) safeSet(KEYS.faq, JSON.stringify(state.faqs));
         }
       } catch (err) {
@@ -463,6 +461,29 @@
     return user.accountStatus === "active" && user.role === "student";
   }
 
+  // 회원가입에서 '아니요'를 고른 계정. 작성 화면의 동아리 비밀번호로는 동아리원이 되지 않는다.
+  function isNonClubAccount(user) {
+    if (!cloud.on || !cloud.user) return false;
+    user = user || currentUser();
+    if (!user.authorId || user.role !== "student") return false;
+    var kind = cloud.profile && cloud.profile.member_kind;
+    if (kind === "club") return false;
+    if (kind === "guest") return true;
+    if (((cloud.user.user_metadata || {}).onboarding) !== "done") return false;
+    return !state.memberships.some(function (item) {
+      return item.userId === user.authorId && item.status === "active";
+    });
+  }
+
+  function affiliationText(user) {
+    user = user || currentUser();
+    if (isNonClubAccount(user)) return "비동아리원";
+    var names = activeClubs(user.authorId).map(function (club) { return club.name; }).filter(Boolean);
+    if (names.length) return names.join(", ");
+    if (user.role === "admin") return "운영 관리자";
+    return "소속 없음";
+  }
+
   function esc(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
@@ -472,6 +493,36 @@
   function fieldText(value) {
     var text = String(value || "").trim();
     return text ? text : "미기록";
+  }
+
+  // 경험카드에 보이는 문장만 개조식(~함)으로 맞춘다. 입력칸의 원문은 바꾸지 않는다.
+  document.addEventListener("input", function (event) {
+    var t = event.target;
+    if (!t || !t.id || t.id.indexOf("trace-q-") !== 0) return;
+    var note = document.getElementById("trace-missing-" + t.id.slice(8));
+    if (note && t.value.trim()) note.hidden = true;
+  });
+
+  function cardPhrase(value) {
+    return String(value || "")
+      .replace(/하였어요/g, "함")
+      .replace(/했어요/g, "함")
+      .replace(/되었습니다/g, "됨")
+      .replace(/됐습니다/g, "됨")
+      .replace(/되었어요/g, "됨")
+      .replace(/됐어요/g, "됨")
+      .replace(/였어요/g, "이었음")
+      .replace(/었어요/g, "었음")
+      .replace(/았어요/g, "았음")
+      .replace(/해요/g, "함")
+      .replace(/돼요/g, "됨")
+      .replace(/이에요/g, "임")
+      .replace(/예요/g, "임");
+  }
+
+  function cardAnswer(record, key) {
+    var text = answerText(record, key);
+    return text ? cardPhrase(text) : "미기록";
   }
 
   function formatDate(iso) {
@@ -616,6 +667,7 @@
     if (record.status === "returned") return "수정 요청";
     if (record.visibility === "department" && record.status === "approved" && record.shareConsent === true && record.authorVerified === true) return "학과 공개 완료";
     if (record.visibility === "department" && record.status === "pending" && record.shareConsent === true && record.authorVerified === true) return "학과 공개 검토 대기";
+    if (record.visibility === "club" && record.status === "pending" && record.shareConsent === true && record.authorVerified === true) return "동아리 공개 검토 대기";
     if (record.visibility === "club" && record.status === "approved" && record.shareConsent === true && record.authorVerified === true) return "동아리 공유";
     if (record.authorVerified === true && record.visibility === "private" && record.shareConsent !== true) return "나만 보기";
     return "작성 중";
@@ -838,7 +890,7 @@
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title) + "</a>" +
       '<p class="exp-meta">' + esc(group) + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p>" +
       '<dl class="exp-answers">' + QUESTIONS.map(function (item) {
-        return "<div><dt>" + item[2] + "</dt><dd>" + esc(fieldText(answerText(record, item[0]))) + "</dd></div>";
+        return "<div><dt>" + item[2] + "</dt><dd>" + esc(cardAnswer(record, item[0])) + "</dd></div>";
       }).join("") + "</dl>" +
       '<div class="exp-foot">' + cardActionsHtml(record, false) + "</div></article>";
   }
@@ -849,7 +901,7 @@
       target.innerHTML = '<p class="empty">' + esc(emptyText) + "</p>";
       return;
     }
-    target.innerHTML = records.map(function(r){return r && r.fileId === "LF01" ? templateCardHtml() : cardHtml(r);}).join("");
+    target.innerHTML = records.map(function (r) { return cardHtml(r); }).join("");
   }
 
   function parseRoute() {
@@ -896,7 +948,7 @@
       title = path === "/join" ? "회원가입" : path === "/demo" ? "DEMO LOGIN" : "로그인";
       section = path.slice(1);
     } else if (path === "/profile") {
-      view = "profile"; title = "My Profile";
+      view = "profile"; title = "나의 계정";
     } else if (path === "/clubs" || path === "/clubs/manage" || path === "/clubs/materials") {
       view = "clubs"; title = "My Clubs";
     } else if (path === "/faculty") {
@@ -1209,7 +1261,7 @@
       '<p class="exp-meta">' + esc(recordGroupLabel(record) || "소속 미기록") + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p></div>" +
       cardActionsHtml(record, true) + "</div>" +
       QUESTIONS.map(function (item) {
-        return '<section class="detail-section qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></section>";
+        return '<section class="detail-section qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + esc(cardAnswer(record, item[0])) + "</p></section>";
       }).join("") +
       fileHtml + ownerLink +
       "</article>";
@@ -1243,6 +1295,7 @@
       "작성 중": "writing",
       "나만 보기": "personal",
       "동아리 공유": "club",
+      "동아리 공개 검토 대기": "pending",
       "학과 공개 검토 대기": "pending",
       "학과 공개 완료": "published",
       "수정 요청": "returned",
@@ -1258,7 +1311,7 @@
     if (phase === "mineonly" || phase === "private") return key === "personal" || key === "held";
     if (phase === "clubonly") return key === "club" && isActiveMember(currentUser().authorId, record.groupId);
     if (phase === "public" || phase === "share") {
-      return record.visibility === "department" && (key === "pending" || key === "published" || key === "returned" || key === "stopped");
+      return key === "pending" || (record.visibility === "department" && (key === "published" || key === "returned" || key === "stopped"));
     }
     return key === phase;
   }
@@ -1642,16 +1695,17 @@
   // scope === "passport"(공개 요청 전 마지막 단계)는 원본까지 모두, 그 외에는 공개 카드 모양 그대로.
   function previewBlocks(record) {
     var bits = [
-      authorLabel(record),
-      record.category ? categoryLabel(record) : "",
-      record.year || "",
-      recordGroupLabel(record) || "소속 미기록"
-    ].filter(Boolean);
-    return '<div class="preview-top"><h2 class="preview-hero">' + esc(record.title || "제목 없음") + "</h2>" +
-      '<p class="preview-meta">' + esc(bits.join(" · ")) + "</p></div>" +
+      recordGroupLabel(record) || "소속 미기록",
+      record.year || "연도 미기록",
+      authorLabel(record)
+    ];
+    return '<article class="paper-doc detail-card"><span class="exp-tab">' + esc(categoryLabel(record) || "유형 미기록") + "</span>" +
+      "<h1>" + esc(record.title || "제목 없음") + "</h1>" +
+      '<p class="exp-meta">' + esc(bits.join(" · ")) + "</p>" +
       QUESTIONS.map(function (item) {
-        return '<section class="preview-qa"><h3>' + item[2] + "</h3><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></section>";
-      }).join("");
+        var text = traceComparable(answerText(record, item[0]));
+        return '<section class="detail-section qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + (text ? esc(cardPhrase(text)) : "미작성") + "</p></section>";
+      }).join("") + "</article>";
   }
 
   function previewFromFields(record, fields) {
@@ -1664,12 +1718,12 @@
   // V4: 세 질문 모두 필수. 이전 기록은 '상황'에만 적힌 내용도 '어떤 활동' 답으로 인정한다.
   function traceComplete(fields) {
     fields = fields || {};
-    return QUESTIONS.every(function (item) { return !!answerText(fields, item[0]); });
+    return QUESTIONS.every(function (item) { return !!traceComparable(answerText(fields, item[0])); });
   }
   function syncTraceRequired(form) {
     if (!form) return;
     var fields = traceFields(form);
-    var n = QUESTIONS.filter(function (item) { return !!fields[item[0]]; }).length;
+    var n = QUESTIONS.filter(function (item) { return !!traceComparable(fields[item[0]]); }).length;
     document.getElementById("trace-next").disabled = n !== QUESTIONS.length;
     document.getElementById("trace-progress").textContent = "필수 질문 " + n + "/" + QUESTIONS.length + " 작성 완료";
   }
@@ -1722,9 +1776,12 @@
       QUESTIONS.map(function (item, index) {
         var exId = "trace-ex-" + item[0];
         var examples = TRACE_EXAMPLES[record.groupId ? "club" : "personal"] || QUESTION_EXAMPLES;
+        var stored = answerText(record, item[0]);
+        var missing = isAiMissingHint(stored);
         return '<div class="q-block"><h2><label for="trace-q-' + item[0] + '"><span class="q-num">' + String(index + 1).padStart(2, "0") + "</span>" + item[1] + ' <span class="req">필수</span></label></h2>' +
           '<p class="q-example" id="' + exId + '">' + esc(examples[item[0]]) + "</p>" +
-          '<textarea id="trace-q-' + item[0] + '" name="' + item[0] + '" maxlength="4000" aria-describedby="' + exId + '">' + esc(answerText(record, item[0])) + "</textarea>" +
+          '<textarea id="trace-q-' + item[0] + '" name="' + item[0] + '" maxlength="4000" aria-describedby="' + exId + '">' + esc(missing ? "" : stored) + "</textarea>" +
+          '<p class="ai-missing" id="trace-missing-' + item[0] + '"' + (missing ? "" : " hidden") + ">" + esc(AI_MISSING_HINT) + "</p>" +
           '<p class="pip-followup" id="trace-follow-' + item[0] + '" hidden></p></div>';
       }).join("") +
       "</div></div>" +
@@ -1843,15 +1900,24 @@
       if (!now) return;
       var out = result.out;
       var filled = 0;
-      var drafted = false;
+      var drafted = true;
       QUESTIONS.forEach(function (item) {
         var box = now.elements[item[0]];
         var text = String(out[item[0]] || "").trim();
-        if (text) drafted = true;
-        if (box && !box.value.trim() && text) { box.value = text; filled += 1; }
         var follow = document.getElementById("trace-follow-" + item[0]);
         var ask = out.followups && String(out.followups[item[0]] || "").trim();
-        if (follow) { follow.hidden = !ask; follow.textContent = ask ? "PIP: " + ask : ""; }
+        var missing = !text || isAiMissingHint(text);
+        if (box && !box.value.trim() && !missing) { box.value = cardPhrase(text); filled += 1; }
+        var missNote = document.getElementById("trace-missing-" + item[0]);
+        if (missNote) missNote.hidden = !(box && !String(box.value || "").trim() && missing);
+        if (!follow) return;
+        if (ask) {
+          follow.hidden = false;
+          follow.textContent = "PIP: " + ask;
+        } else {
+          follow.hidden = true;
+          follow.textContent = "";
+        }
       });
       syncTraceRequired(now);
       document.getElementById("trace-ai-note").textContent = !drafted ? failText : (filled ? "PIP이 빈 칸을 채웠어요. 내용을 확인하고 고쳐 주세요." : "");
@@ -1893,7 +1959,7 @@
       year
     ].filter(Boolean);
     var qa = QUESTIONS.map(function (item, index) {
-      var answer = answerText(record, item[0]);
+      var answer = traceComparable(answerText(record, item[0]));
       if (!answer) return "";
       return '<div class="sum-qa"><h3><span class="q-num">' + String(index + 1).padStart(2, "0") + "</span>" + esc(item[1]) + "</h3><p>" + esc(answer) + "</p></div>";
     }).join("");
@@ -1904,7 +1970,7 @@
   }
 
   function passportScopeNote(record, visibility) {
-    if (visibility === "club") return (recordGroupLabel(record) || "이 동아리") + " 소속 계정만 이 기록을 볼 수 있습니다.";
+    if (visibility === "club") return "관리자가 승인한 뒤 " + (recordGroupLabel(record) || "이 동아리") + " 소속 계정만 이 기록을 볼 수 있습니다.";
     if (visibility === "department") return "관리자가 승인한 뒤 행정학과 구성원이 라이브러리에서 볼 수 있습니다.";
     return "작성자만 이 기록을 볼 수 있습니다.";
   }
@@ -1926,7 +1992,7 @@
     if (passportNotice && passportNotice.id === record.recordId) {
       var doneCopy = {
         private: "소중한 경험 하나를 남겼어요!",
-        club: "우리 동아리와 경험을 나눴어요!",
+        club: "동아리 공개 검토를 요청했어요!",
         department: "공개 검토 요청이 완료되었어요!"
       };
       root.innerHTML = '<div class="flow">' + stepperHtml(3, record.recordId) +
@@ -1946,7 +2012,7 @@
     var hasFiles = storedFiles(record).length > 0;
     var fileShareOn = draft ? draft.fileShareConsent === true : record.fileShareConsent === true;
     var clubAllowed = !!record.groupId;
-    var finalLabel = visibility === "club" ? "동아리 공유하기" : (visibility === "department" ? "공개 검토 요청하기" : "기록 완료하기");
+    var finalLabel = visibility === "private" ? "기록 완료하기" : "공개 검토 요청하기";
     var ready = traceComplete(record) && authorOn && (visibility === "private" || (shareOn && rightsOn)) && (visibility !== "club" || clubAllowed);
     root.innerHTML = '<div class="flow">' + stepperHtml(3, record.recordId) +
       '<div class="flow-head-row"><div><p class="badge">P-PASSPORT</p><h1 class="script flow-title" lang="en">Pass it forward.</h1><p>나의 경험을 확인하고 공유 방법을 선택해 보세요.</p></div>' +
@@ -1983,7 +2049,7 @@
       record.authorVerified === true &&
       record.shareConsent === true &&
       record.rightsConfirmed === true &&
-      record.visibility === "department" &&
+      (record.visibility === "department" || record.visibility === "club") &&
       record.status === "pending";
   }
 
@@ -1996,7 +2062,7 @@
       return isClubActivityRecord(record) &&
         record.status === "returned" &&
         record.reviewAction !== "unpublish" &&
-        record.visibility === "department" &&
+        (record.visibility === "department" || record.visibility === "club") &&
         record.shareConsent === true &&
         record.authorVerified === true;
     }).sort(byUpdated);
@@ -2306,7 +2372,6 @@
     if (action !== "approve") record.fileShareConsent = false;
     record.updatedAt = now;
     if (action === "approve") {
-      record.visibility = "department";
       record.status = "approved";
       record.reviewAction = "approve";
       record.reviewReason = "";
@@ -2416,7 +2481,6 @@
     record.reviewComment = comment;
     record.updatedAt = now;
     if (action === "approve") {
-      record.visibility = "department";
       record.status = "approved";
       record.reviewAction = "approve";
       record.reviewReason = "";
@@ -2480,6 +2544,7 @@
     }
     var body = laterHtml(section);
     if (section === "home") body = dashboardHtml();
+    else if (section === "board") body = boardAdminHtml();
     else if (section === "qa") body = route.params.get("id") ? qaAdminDetail(route.params.get("id")) : qaAdminList(route.params);
     else if (section === "knowledge") body = knowledgeStudioHtml(route);
     else if (section === "faq") body = faqStudioHtml(route);
@@ -2540,19 +2605,19 @@
   var ONCE_EXAMPLES = {
     personal: {
       title: "ex. 2025 장흥군 정책 제안 공모전",
-      content: "ex.\n[활동 계기·목표] 평소 인구소멸에 관심이 많았는데, 장흥군이 노벨 문학도시로 선정되었다는 소식에 흥미를 느꼈어요.\n[진행 과정] 마음 맞는 친구들과 팀을 꾸려 장흥군의 기본 정보와 현황을 조사했어요. 조사하다 보니 지역의 문제와 장점이 서로 보완 관계가 될 수 있다는 걸 발견했어요.\n[결과] 노후주택이 많다는 특징과 문화 창작의 중심지라는 점을 연결해, 지속 가능한 문학 창작 플랫폼을 제안했어요."
+      content: "ex.\n[활동 계기·목표] 평소 인구소멸에 관심이 많았고, 장흥군이 노벨 문학도시로 선정되었다는 소식에 흥미를 느낌.\n[진행 과정] 마음 맞는 친구들과 팀을 꾸려 장흥군의 기본 정보와 현황을 조사함. 조사 중 지역의 문제와 장점이 서로 보완 관계가 될 수 있음을 발견함.\n[결과] 노후주택이 많다는 특징과 문화 창작의 중심지라는 점을 연결해, 지속 가능한 문학 창작 플랫폼을 제안함."
     },
     club: {
       title: "ex. 2025 너울 정책 제안 프로젝트",
-      content: "ex.\n[활동 계기·목표] 동아리에서 지역 정책을 주제로 팀 프로젝트를 하기로 하고, 관심사가 비슷한 부원끼리 팀을 꾸렸어요.\n[진행 과정] 팀원들끼리 매주 회의를 열어 주제를 상의한 결과, 장흥군의 인구소멸 문제를 다루기로 했어요. 역할을 나눠 지역 현황과 문화 자원을 조사했어요.\n[결과] 노후주택과 문학 자원을 연결한 ‘문학 창작 플랫폼’을 정책으로 제안하고, 동아리 발표회에서 공유했어요."
+      content: "ex.\n[활동 계기·목표] 동아리에서 지역 정책을 주제로 팀 프로젝트를 하기로 하고, 관심사가 비슷한 부원끼리 팀을 꾸림.\n[진행 과정] 팀원들끼리 매주 회의를 열어 주제를 상의한 결과, 장흥군의 인구소멸 문제를 다루기로 함. 역할을 나눠 지역 현황과 문화 자원을 조사함.\n[결과] 노후주택과 문학 자원을 연결한 ‘문학 창작 플랫폼’을 정책으로 제안하고, 동아리 발표회에서 공유함."
     }
   };
   var TRACE_EXAMPLES = {
     personal: QUESTION_EXAMPLES,
     club: {
-      action: "ex. 동아리 팀원들과 매주 회의를 열어 장흥군 현황을 나눠 조사하고, 상의한 결과를 모아 ‘문학 창작 플랫폼’ 정책을 제안했어요.",
-      difficulty: "ex. 팀원마다 생각한 방향이 달라 주제를 하나로 정하기 어려웠고, 회의 시간을 맞추는 것도 쉽지 않았어요.",
-      lesson: "ex. 처음에 역할과 회의 규칙을 정해 두면 팀 프로젝트가 훨씬 수월해진다는 걸 배웠어요."
+      action: "ex. 동아리 팀원들과 매주 회의를 열어 장흥군 현황을 나눠 조사하고, 상의한 결과를 모아 ‘문학 창작 플랫폼’ 정책을 제안함.",
+      difficulty: "ex. 팀원마다 생각한 방향이 달라 주제를 하나로 정하기 어려웠고, 회의 시간을 맞추는 것도 쉽지 않았음.",
+      lesson: "ex. 처음에 역할과 회의 규칙을 정해 두면 팀 프로젝트가 훨씬 수월해짐을 배움."
     }
   };
 
@@ -2786,6 +2851,7 @@
       return;
     }
     onceNotice = note || "임시저장했습니다. 이 화면에서 이어서 작성할 수 있습니다.";
+    showSavedPopup(onceNotice);
     var nextHash = "#/once?id=" + encodeURIComponent(record.recordId) + "&mode=direct";
     if (location.hash !== nextHash) location.hash = nextHash;
     else render();
@@ -3013,7 +3079,7 @@
     if (!record) return false;
     var fields = traceFields(form);
     return QUESTIONS.some(function (item) {
-      return answerText(record, item[0]) !== fields[item[0]];
+      return traceComparable(answerText(record, item[0])) !== traceComparable(fields[item[0]]);
     });
   }
 
@@ -3028,7 +3094,7 @@
     }
     var fields = traceFields(form);
     var changed = QUESTIONS.some(function (item) {
-      return answerText(record, item[0]) !== fields[item[0]];
+      return traceComparable(answerText(record, item[0])) !== traceComparable(fields[item[0]]);
     });
     if (!changed) {
       if (state.recordsMode !== "ok") {
@@ -3036,6 +3102,7 @@
         return false;
       }
       status.textContent = "임시저장했습니다.";
+      showSavedPopup("임시저장했습니다.");
       return true;
     }
     if (state.recordsMode !== "ok") {
@@ -3046,7 +3113,11 @@
     }
     var snap = cloneRecord(record);
     var wasPublic = publicationActive(record);
-    QUESTIONS.forEach(function (item) { record[item[0]] = fields[item[0]]; });
+    QUESTIONS.forEach(function (item) {
+      var next = fields[item[0]];
+      if (!traceComparable(next) && isAiMissingHint(answerText(record, item[0]))) return;
+      record[item[0]] = next;
+    });
     record.updatedAt = new Date().toISOString();
     var reset = false;
     if (wasPublic) {
@@ -3061,6 +3132,7 @@
     status.textContent = reset
       ? "임시저장했습니다. 내용이 바뀌어 비공개 초안으로 되돌렸습니다."
       : "임시저장했습니다.";
+    showSavedPopup(status.textContent);
     return true;
   }
 
@@ -3070,7 +3142,7 @@
       esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p>" + cardActionsHtml(record, true) + "</div>" +
       '<p class="meta-row"><span class="chip blue">' + esc(categoryLabel(record)) + "</span></p>" +
       QUESTIONS.map(function (item) {
-        return '<section class="detail-section qa-block"><h3 class="qa-label">' + item[2] + "</h3><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></section>";
+        return '<section class="detail-section qa-block"><h3 class="qa-label">' + item[2] + "</h3><p>" + esc(cardAnswer(record, item[0])) + "</p></section>";
       }).join("");
   }
   function openCardModal(id) {
@@ -3119,6 +3191,24 @@
     if (modal) modal.hidden = true;
   }
 
+  function showSavedPopup(message) {
+    var modal = document.getElementById("saved-modal");
+    var text = document.getElementById("saved-modal-text");
+    if (!modal || !text) {
+      window.alert(message || "임시저장했습니다.");
+      return;
+    }
+    text.textContent = message || "임시저장했습니다.";
+    modal.hidden = false;
+    var ok = document.getElementById("saved-modal-ok");
+    if (ok) ok.focus();
+  }
+
+  function closeSavedPopup() {
+    var modal = document.getElementById("saved-modal");
+    if (modal) modal.hidden = true;
+  }
+
   function passportChoice(form) {
     var selected = form.querySelector('input[name="visibility"]:checked');
     return selected ? selected.value : "private";
@@ -3130,7 +3220,7 @@
     if (consents) consents.hidden = visibility === "private";
     var button = document.getElementById("passport-final");
     if (!button) return;
-    button.textContent = visibility === "club" ? "동아리 공유하기" : (visibility === "department" ? "공개 검토 요청하기" : "기록 완료하기");
+    button.textContent = visibility === "private" ? "기록 완료하기" : "공개 검토 요청하기";
     var scopeNote = document.getElementById("passport-scope-note");
     var scopeRecord = findRecord(form.getAttribute("data-id") || "");
     if (scopeNote && scopeRecord) scopeNote.textContent = passportScopeNote(scopeRecord, visibility);
@@ -3200,7 +3290,7 @@
         record.shareConsent = true;
         record.rightsConfirmed = true;
         record.visibility = "club";
-        record.status = "approved";
+        record.status = "pending";
       } else {
         record.shareConsent = true;
         record.rightsConfirmed = true;
@@ -3216,6 +3306,7 @@
     }
     if (!finalSave) {
       status.textContent = "임시저장했습니다. 공개 범위는 아직 반영하지 않았습니다.";
+      showSavedPopup(status.textContent);
       return true;
     }
     passportNotice = { id: record.recordId, kind: visibility };
@@ -3268,7 +3359,7 @@
 
   var QA_CATEGORIES = ["공모전", "대외활동", "학과 주최 및 연계 활동", "기타"];
   var qaUi = { notice: "", editAnswer: "", editComment: "", busy: false };
-  var askUi = { activeId: "", sideOpen: false, notice: "", draft: "", unsaved: null, justSent: false, focusMessageId: "" };
+  var askUi = { activeId: "", sideOpen: false, notice: "", draft: "", unsaved: null, justSent: false, focusMessageId: "", tab: "chat", homeCat: "", qaDraft: "" };
 
   function persistNamed(mode, key, items) {
     if (state[mode] !== "ok") return false;
@@ -4416,7 +4507,41 @@
   }
 
   var KNOWLEDGE_TYPES = ["공식 안내자료", "업무 안내", "활동 노하우", "참고자료", "검토된 Q&A 답변", "기타"];
-  var FAQ_CATEGORIES = ["서비스 이용", "기록 및 경험카드", "공개 및 개인정보", "라이브러리", "MY ARCHIVE", "Q&A", "기타"];
+  var FAQ_CATEGORIES = ["서비스 이용", "기록 및 경험카드", "공개 및 개인정보", "라이브러리", "MY ARCHIVE", "계정 설정", "추천 기능", "Q&A", "기타"];
+
+  function ensureExtraFaqs(list) {
+    var rows = [
+      ["계정 설정", "닉네임은 어떻게 바꾸나요?", "프로필 메뉴의 나의 계정에서 닉네임을 수정한 뒤 저장하면 바뀝니다.", "닉네임,계정"],
+      ["계정 설정", "회원 탈퇴는 어떻게 하나요?", "나의 계정에서 회원 탈퇴를 누르면 확인 후 계정과 작성한 기록이 삭제됩니다. 삭제 후에는 되돌릴 수 없습니다.", "탈퇴,계정"],
+      ["추천 기능", "내 관심 분야와 관련된 경험카드가 있나요?", "관심 있는 분야를 이어서 말해 주세요. 예: 정책 제안에 관심 있어요. 공개된 경험카드 중에서 관련된 기록을 찾아 드립니다.", "관심,추천,경험카드"],
+      ["추천 기능", "참여할 만한 교내 활동은 어디서 찾나요?", "가천대학교 비교과 통합 플랫폼 윈드에서 교내 활동을 찾아볼 수 있습니다. https://wind.gachon.ac.kr/", "윈드,교내,활동"]
+    ];
+    var changed = false;
+    rows.forEach(function (row) {
+      if (list.some(function (item) { return item && item.question === row[1]; })) return;
+      list.push({
+        faqId: "FAQ" + String(list.length + 1).padStart(2, "0"),
+        category: row[0],
+        question: row[1],
+        answer: row[2],
+        keywords: row[3].split(","),
+        order: list.length + 1,
+        publicationStatus: "published",
+        archived: false,
+        createdBy: "A01",
+        createdAt: "2026-12-13T00:00:00.000Z",
+        updatedAt: "2026-12-13T00:00:00.000Z"
+      });
+      changed = true;
+    });
+    list.forEach(function (item) {
+      if (item && item.question === "학과 공개를 요청하면 바로 공개되나요?" && String(item.answer || "").indexOf("동아리 공개") === -1) {
+        item.answer = "아니요. 나만 보기는 바로 저장되고, 동아리 공개와 학과 전체 공개는 관리자가 승인한 뒤에만 다른 사람에게 보입니다.";
+        changed = true;
+      }
+    });
+    return changed;
+  }
 
   function seedFaqs() {
     var rows = [
@@ -4425,13 +4550,17 @@
       ["기록 및 경험카드", "P-ONCE와 P-TRACE는 무엇인가요?", "P-ONCE는 활동 자료를 등록하는 단계입니다. P-TRACE는 그 경험을 네 가지 질문으로 정리하는 단계입니다.", "P-ONCE,P-TRACE"],
       ["공개 및 개인정보", "P-PASSPORT에서는 무엇을 하나요?", "작성자 확인과 공개 범위를 정합니다. 나만 보기, 우리 동아리, 행정학과 전체를 고를 수 있습니다. 학과 전체는 관리자의 승인 뒤에 라이브러리에 나타납니다.", "공개"],
       ["공개 및 개인정보", "기록을 다른 학생에게 공개하지 않아도 되나요?", "네. 새 기록은 비공개 초안이고, 나만 보기로 둘 수 있습니다.", "비공개"],
-      ["공개 및 개인정보", "학과 공개를 요청하면 바로 공개되나요?", "아니요. 작성자 확인과 공개 동의, 개인정보·저작권 확인이 된 요청만 검토 대기가 됩니다. 관리자가 승인한 카드만 라이브러리에 나타납니다.", "검토"],
+      ["공개 및 개인정보", "학과 공개를 요청하면 바로 공개되나요?", "아니요. 나만 보기는 바로 저장되고, 동아리 공개와 학과 전체 공개는 관리자가 승인한 뒤에만 다른 사람에게 보입니다.", "검토,승인"],
       ["공개 및 개인정보", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "네. MY ARCHIVE의 기록 관리 → 공개 관리에서 ‘나만 보기’로 바꾸면 비공개가 됩니다.", "철회"],
       ["공개 및 개인정보", "첨부파일도 자동으로 공개되나요?", "아니요. 경험카드의 원본 파일은 자동으로 공개되지 않습니다. Q&A 첨부파일도 작성자가 따로 공개에 동의해야 다른 사람에게 보입니다.", "파일"],
       ["라이브러리", "다른 학생의 경험카드를 저장할 수 있나요?", "열람할 수 있는 카드에는 저장 표시를 남길 수 있습니다. 기록 관리는 MY ARCHIVE의 동아리 활동 기록에서 합니다.", "북마크"],
       ["MY ARCHIVE", "작성 중인 기록은 어디에서 확인하나요?", "MY ARCHIVE의 작성 중 필터에서 확인하고 이어 작성할 수 있습니다.", "작성 중"],
       ["Q&A", "Q&A 답변 채택과 관리자 검토는 어떻게 다른가요?", "채택은 질문 작성자가 도움이 된 답변을 고른 것입니다. 관리자 검토는 지식자료 후보인지 확인한 것입니다. 채택만으로 검증된 지식이나 공식 안내가 되지 않습니다.", "채택,검토"],
-      ["Q&A", "지식자료 활용 동의는 필수인가요?", "아니요. 동의하지 않아도 질문과 답변을 등록할 수 있습니다. 관리자가 그 내용을 지식자료로 쓰려면 작성자의 별도 동의가 필요합니다.", "동의"]
+      ["Q&A", "지식자료 활용 동의는 필수인가요?", "아니요. 동의하지 않아도 질문과 답변을 등록할 수 있습니다. 관리자가 그 내용을 지식자료로 쓰려면 작성자의 별도 동의가 필요합니다.", "동의"],
+      ["계정 설정", "닉네임은 어떻게 바꾸나요?", "프로필 메뉴의 나의 계정에서 닉네임을 수정한 뒤 저장하면 바뀝니다.", "닉네임,계정"],
+      ["계정 설정", "회원 탈퇴는 어떻게 하나요?", "나의 계정에서 회원 탈퇴를 누르면 확인 후 계정과 작성한 기록이 삭제됩니다. 삭제 후에는 되돌릴 수 없습니다.", "탈퇴,계정"],
+      ["추천 기능", "내 관심 분야와 관련된 경험카드가 있나요?", "관심 있는 분야를 이어서 말해 주세요. 예: 정책 제안에 관심 있어요. 공개된 경험카드 중에서 관련된 기록을 찾아 드립니다.", "관심,추천,경험카드"],
+      ["추천 기능", "참여할 만한 교내 활동은 어디서 찾나요?", "가천대학교 비교과 통합 플랫폼 윈드에서 교내 활동을 찾아볼 수 있습니다. https://wind.gachon.ac.kr/", "윈드,교내,활동"]
     ];
     return rows.map(function (row, index) {
       return {
@@ -4609,10 +4738,37 @@
     return total;
   }
 
+  function interestTopic(question) {
+    var raw = String(question || "").trim();
+    if (!raw || raw === "내 관심 분야와 관련된 경험카드가 있나요?") return null;
+    if (!/관심|추천/.test(raw)) return null;
+    var drop = { "관심": true, "분야": true, "관련": true, "경험카드": true, "경험": true, "카드": true, "추천": true, "찾아": true, "찾아줘": true };
+    var parts = [];
+    askFold(raw).split(" ").forEach(function (token) {
+      var stem = askStem(token);
+      if (stem.length < 2 || ASK_STOP[stem] || drop[stem] || drop[token]) return;
+      if (parts.indexOf(stem) === -1) parts.push(stem);
+    });
+    return parts;
+  }
+
   function searchAsk(question, user) {
     var sources = askSources(user);
-    var query=askCompact(question);
-    if(canUseService(user) && (/활동기록지/.test(query) || (/인수인계|동아리활동기록/.test(query) && /양식|파일|다운로드|보내|받아/.test(query)))) return {keywords:["양식"],items:[{type:"template",id:"LF01",score:100,item:ACTIVITY_TEMPLATE,keywords:["양식"]}]};
+    var topic = interestTopic(question);
+    if (topic) {
+      var hits = topic.length ? sources.cards.filter(function (card) {
+        var hay = askCompact([card.title, card.category, (card.tags || []).join(" "), card.action, card.difficulty, card.lesson].join(" "));
+        return topic.some(function (word) { return hay.indexOf(askCompact(word)) !== -1; });
+      }).slice(0, 3) : [];
+      return {
+        guide: "interest",
+        topic: topic.join(" "),
+        keywords: topic,
+        items: hits.map(function (item) {
+          return { type: "card", id: item.recordId, score: 1, keywords: topic, item: item };
+        })
+      };
+    }
     var keywords = askKeywords(question, sources);
     var items = [];
     if (!keywords.length) return { keywords: [], items: [] };
@@ -4657,7 +4813,6 @@
   }
 
   function askHref(type, id) {
-    if(type==="template")return libraryQuery(new URLSearchParams(),{q:ACTIVITY_TEMPLATE.title});
     if (type === "faq") return "";
     if (type === "card") return "#/card/" + encodeURIComponent(id);
     if (type === "knowledge") return "#/knowledge/" + encodeURIComponent(id);
@@ -4665,7 +4820,6 @@
   }
 
   function askTypeLabel(type) {
-    if(type==="template")return "공통 양식";
     if (type === "faq") return "FAQ";
     if (type === "card") return "LIBRARY";
     return "지식자료";
@@ -4675,9 +4829,11 @@
     var item = entry.item;
     var sourceHref = askHref(entry.type, entry.id);
     var link = sourceHref ? "<a class=\"btn btn-line\" href=\"" + sourceHref + "\">원본 자료 보기</a>" : "";
-    if(entry.type==="template")return '<section class="ask-source"><p class="kicker">LIBRARY · 공통 양식</p><h3>동아리 활동 기록지</h3><p>인수인계에 활용할 수 있는 활동 기록 양식입니다. 별도의 관리자 인수인계서는 아닙니다.</p><ul class="plain-list"><li>활동 개요 및 배경</li><li>진행 과정 및 결과</li><li>시행착오 및 다음 기수에게</li><li>작성자 확인 및 공개 구분</li></ul><div class="template-actions">'+templateDownloadHtml()+link+(canRecord()?'<a class="btn btn-line" href="#/record">웹에서 작성</a>':'')+'</div><p class="field-hint">등록된 양식을 안내하는 키워드 검색 결과이며 외부 AI를 사용하지 않았습니다.</p></section>';
     if (entry.type === "faq") {
-      return "<section class=\"ask-source\"><p class=\"kicker\">FAQ</p><h3>" + esc(item.question) + "</h3><p class=\"ask-copy\">" + esc(item.answer) + "</p>" + link + "</section>";
+      var wind = String(item.answer || "").indexOf("wind.gachon.ac.kr") !== -1
+        ? '<p><a class="btn btn-line" href="https://wind.gachon.ac.kr/" target="_blank" rel="noopener noreferrer">가천대 윈드 바로가기</a></p>'
+        : "";
+      return "<section class=\"ask-source\"><p class=\"kicker\">FAQ</p><h3>" + esc(item.question) + "</h3><p class=\"ask-copy\">" + esc(item.answer) + "</p>" + wind + link + "</section>";
     }
     if (entry.type === "knowledge") {
       var sourceBits = [item.sourceTitle, item.sourceOrganization].filter(Boolean);
@@ -4697,9 +4853,22 @@
       link + "</section>";
   }
 
+  function askLeaveButton(question) {
+    return '<p><button type="button" class="btn btn-blue" data-qa-leave="' + esc(question) + '">질문 남기기</button></p>';
+  }
+
   function askAnswerHtml(question, result, previousRefs) {
+    if (result.guide === "interest") {
+      var found = result.items.length
+        ? "<p>" + esc(result.topic) + "와 관련된 공개 경험카드입니다.</p>" + result.items.map(askSourceBlock).join("")
+        : "<p>" + (result.topic ? "지금은 그 분야로 공개된 경험카드가 없어요." : "관심 있는 분야를 같이 말해 주세요. 예: 정책 제안에 관심 있어요.") + "</p>";
+      return found +
+        "<p>비슷한 기록의 어려움과 배운 점을 보고, 다음에 해볼 방향을 정해 보면 좋아요.</p>" +
+        '<p><a class="btn btn-line" href="https://wind.gachon.ac.kr/" target="_blank" rel="noopener noreferrer">가천대 윈드 바로가기</a></p>' +
+        (result.items.length ? "" : askLeaveButton(question));
+    }
     if (!result.items.length) {
-      return "<p>아직 등록된 자료에서 질문에 대한 답을 찾지 못했어요.</p><p>질문을 조금 바꿔 다시 물어보거나, 라이브러리에서 경험카드를 찾아 보세요.</p>";
+      return "<p>이 질문은 아직 답변이 어려워요. Q&A 게시판에 남겨주세요.</p>" + askLeaveButton(question);
     }
     var fresh = {};
     result.items.forEach(function (entry) { fresh[entry.type + ":" + entry.id] = true; });
@@ -4724,7 +4893,6 @@
       if (!text || picks.length >= 4 || picks.indexOf(text) !== -1) return;
       if (searchAsk(text, user).items.length) picks.push(text);
     }
-    add("동아리 활동 기록지 양식 보내줘");
     ["경험카드는 어떻게 작성하나요?", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "다른 학생의 경험카드를 저장할 수 있나요?"].forEach(function (text) {
       if (sources.faqs.some(function (item) { return item.question === text; })) add(text);
     });
@@ -4798,14 +4966,20 @@
     var active = mine.filter(function (item) { return item.conversationId === askUi.activeId; })[0] || null;
     var notice = askUi.notice ? "<p class=\"form-alert\" role=\"status\">" + esc(askUi.notice) + "</p>" : "";
     if (!active && !askUi.unsaved) {
-      var suggestions = askSuggestions(currentUser());
+      var groups = askHomeGroups(currentUser());
+      var picked = groups.filter(function (group) { return group.id === askUi.homeCat; })[0];
+      var chooser = picked
+        ? '<p><button type="button" class="text-btn" data-ask-cat="">← 다른 주제</button></p><div class="ask-questions">' +
+          picked.questions.map(function (text) {
+            return "<button type=\"button\" data-ask-q=\"" + esc(text) + "\">" + esc(text) + "</button>";
+          }).join("") + "</div>"
+        : '<div class="ask-cats">' + groups.map(function (group) {
+          return '<button type="button" data-ask-cat="' + esc(group.id) + '">' + esc(group.title) + "</button>";
+        }).join("") + "</div>";
       thread.innerHTML = notice + "<div class=\"ask-hero\"><img class=\"ask-hero-pip\" src=\"assets/pip-stand.png\" alt=\"질문을 기다리는 PIP\">" +
         "<h1 class=\"script ask-title\" lang=\"en\">Ask me anything!</h1><p class=\"ask-ko\">안녕하세요! PIP입니다.</p>" +
         "<p>궁금한 점이 있나요? 우리가 함께 쌓아온 지식에서 답을 찾아볼게요.</p>" +
-        "<p class=\"field-hint\">현재 ASK PIP은 등록된 자료를 검색하여 관련 정보를 제공하는 프로토타입입니다.</p>" +
-        (suggestions.length ? "<div class=\"ask-questions\">" + suggestions.map(function (text) {
-          return "<button type=\"button\" data-ask-q=\"" + esc(text) + "\">" + esc(text) + "</button>";
-        }).join("") + "</div>" : "") + "</div>";
+        "<p class=\"field-hint\">주제를 고르면 관련 질문이 나와요.</p>" + chooser + "</div>";
     } else {
       var bubbles = active ? askMessages(active).map(function (message, index, list) {
         return askBubble(message, askUi.justSent && !askUi.unsaved && index === list.length - 1);
@@ -4831,6 +5005,87 @@
         target.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }
+    var qaOn = askUi.tab === "qa";
+    thread.hidden = qaOn;
+    var compose = document.getElementById("ask-form");
+    var askNote = document.querySelector("#view-ask .ask-note");
+    if (compose) compose.hidden = qaOn;
+    if (askNote) askNote.hidden = qaOn;
+    if (toggle) toggle.hidden = qaOn;
+    var qaBox = document.getElementById("ask-qa");
+    if (qaBox) {
+      qaBox.hidden = !qaOn;
+      if (qaOn) qaBox.innerHTML = boardPanelHtml();
+    }
+    var chatTab = document.getElementById("ask-tab-chat");
+    var qaTab = document.getElementById("ask-tab-qa");
+    if (chatTab) chatTab.setAttribute("aria-selected", qaOn ? "false" : "true");
+    if (qaTab) qaTab.setAttribute("aria-selected", qaOn ? "true" : "false");
+  }
+
+  function askHomeGroups(user) {
+    var recommend = [
+      "내 관심 분야와 관련된 경험카드가 있나요?",
+      "참여할 만한 교내 활동은 어디서 찾나요?"
+    ];
+    var sources = askSources(user);
+    if (sources.cards.some(function (card) { return card.title === "행사 운영 노하우"; })) {
+      recommend.push("행사 운영 노하우가 궁금해요.");
+    }
+    sources.cards.forEach(function (card) {
+      if (card && card.title && recommend.indexOf(card.title) === -1) recommend.push(card.title);
+    });
+    return [
+      { id: "card", title: "경험카드 작성", questions: ["경험카드는 어떻게 작성하나요?", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "다른 학생의 경험카드를 저장할 수 있나요?"] },
+      { id: "account", title: "계정 설정", questions: ["닉네임은 어떻게 바꾸나요?", "회원 탈퇴는 어떻게 하나요?"] },
+      { id: "recommend", title: "추천 기능", questions: recommend }
+    ];
+  }
+
+  function boardPanelHtml() {
+    if (!cloud.on) return '<div class="flow-card"><p>Q&A는 서버에 연결된 계정에서 이용할 수 있어요.</p></div>';
+    if (state.boardMode === "missing") return '<div class="flow-card"><p>Q&A 게시판은 서버 설정을 적용한 뒤에 열립니다. Supabase에서 04_update.sql을 실행해 주세요.</p></div>';
+    if (state.boardMode !== "ok") return '<div class="flow-card"><p>Q&A를 불러오지 못했어요. 새로고침해 주세요.</p></div>';
+    var list = (state.board || []).map(function (post) {
+      return '<article class="qa-board-item"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + "</p><p>" + esc(post.body) + "</p>" +
+        (post.answer ? "<p><strong>관리자 답변</strong><br>" + esc(post.answer) + "</p>" : '<p class="muted">답변 대기</p>') + "</article>";
+    }).join("");
+    return '<div class="flow-card"><h2>Q&A</h2><p>챗봇이 답하기 어려운 질문을 남겨 주세요. 관리자가 답변합니다.</p>' +
+      (list ? '<div class="qa-board-list">' + list + "</div>" : '<p class="empty">아직 질문이 없습니다.</p>') +
+      '<form id="board-form" class="qa-compose"><label>질문<textarea id="board-body" name="body" maxlength="2000">' + esc(askUi.qaDraft || "") + "</textarea></label>" +
+      '<fieldset class="qa-visibility"><legend>공개 범위</legend>' +
+      '<label><input type="radio" name="visibility" value="public" checked> 공개 <span class="muted">다른 학생도 질문과 답변을 볼 수 있어요</span></label>' +
+      '<label><input type="radio" name="visibility" value="private"> 비공개 <span class="muted">나와 관리자만 볼 수 있어요</span></label></fieldset>' +
+      '<button class="btn btn-blue" type="submit">질문 등록</button><p id="board-alert" class="form-alert" role="alert" hidden></p></form></div>';
+  }
+
+  function submitBoard(form) {
+    var body = String(form.elements.body.value || "").trim();
+    var alertBox = document.getElementById("board-alert");
+    function fail(text) {
+      if (!alertBox) return;
+      alertBox.hidden = false;
+      alertBox.textContent = text;
+    }
+    if (!body) { fail("질문을 입력해 주세요."); return; }
+    if (!cloud.on || !cloud.user) { fail("로그인 후 남길 수 있어요."); return; }
+    var button = form.querySelector("button");
+    if (button) button.disabled = true;
+    var id = "B" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+    var isPublic = !(form.elements.visibility && form.elements.visibility.value === "private");
+    var row = { id: id, body: body };
+    if (!isPublic) row.is_public = false;
+    cloud.client.from("qa_posts").insert(row).select("*").single().then(function (res) {
+      if (res.error) throw res.error;
+      state.board = [res.data].concat(state.board || []);
+      askUi.qaDraft = "";
+      render();
+    }).catch(function (err) {
+      if (button) button.disabled = false;
+      var missing = /qa_posts|schema cache|relation|PGRST/i.test(String(err && err.message || ""));
+      if (/is_public/i.test(String(err && err.message || ""))) { fail("비공개 질문은 05_update.sql을 실행한 뒤에 쓸 수 있어요."); return; }
+      fail(missing ? "Q&A 저장은 04_update.sql을 실행한 뒤에 할 수 있어요." : "질문을 남기지 못했어요. " + cloudErrorText(err));
+    });
   }
 
   function submitAsk(text) {
@@ -5330,7 +5585,7 @@
       location.hash = "#/ask";
       return;
     }
-    if (route.view === "clubs" || route.view === "profile") {
+    if (route.view === "clubs") {
       location.hash = "#/";
       return;
     }
@@ -5860,12 +6115,41 @@
       askUi.draft = "";
       askUi.notice = "";
       askUi.justSent = false;
+      askUi.homeCat = "";
+      askUi.tab = "chat";
       render();
     });
     var askClear = document.getElementById("ask-clear");
     if (askClear) askClear.addEventListener("click", deleteAllAsks);
     var askView = document.getElementById("view-ask");
+    if (askView) askView.addEventListener("submit", function (event) {
+      if (event.target && event.target.id === "board-form") {
+        event.preventDefault();
+        submitBoard(event.target);
+      }
+    });
     if (askView) askView.addEventListener("click", function (event) {
+      var tabBtn = event.target.closest("[data-ask-tab]");
+      if (tabBtn) {
+        askUi.tab = tabBtn.getAttribute("data-ask-tab") || "chat";
+        render();
+        return;
+      }
+      var catBtn = event.target.closest("[data-ask-cat]");
+      if (catBtn) {
+        askUi.homeCat = catBtn.getAttribute("data-ask-cat") || "";
+        render();
+        return;
+      }
+      var leave = event.target.closest("[data-qa-leave]");
+      if (leave) {
+        askUi.qaDraft = leave.getAttribute("data-qa-leave") || "";
+        askUi.tab = "qa";
+        render();
+        var boardBox = document.getElementById("board-body");
+        if (boardBox) boardBox.focus();
+        return;
+      }
       var suggest = event.target.closest("[data-ask-q]");
       if (suggest) {
         submitAsk(suggest.getAttribute("data-ask-q"));
@@ -5917,7 +6201,6 @@
     document.getElementById("activity-template").addEventListener("input", function (event) {
       if (event.target.hasAttribute("data-form-key")) event.target.classList.remove("is-invalid");
     });
-    document.addEventListener("click",function(event){var link=event.target.closest("[data-template-download]");if(link&&!canUseService()){event.preventDefault();location.hash="#/login?next="+encodeURIComponent("#/library");}});
     document.getElementById("once-form").addEventListener("submit", function (event) {
       event.preventDefault();
       saveOnce(event.target, "next");
@@ -5993,6 +6276,7 @@
       if (event.target.id === "card-modal") closePreview();
     });
     document.getElementById("leave-cancel").addEventListener("click", closeLeave);
+    document.getElementById("saved-modal-ok").addEventListener("click", closeSavedPopup);
     document.getElementById("leave-discard").addEventListener("click", function () {
       var target = leaveTarget;
       closeLeave();
@@ -6452,6 +6736,10 @@
     if (user.accountStatus !== "active") return { redirect: "#/pending" };
     if (route.view === "studio") return {};
     var recording = route.view === "record" || route.view === "once" || route.view === "trace" || route.view === "passport";
+    if (recording && isNonClubAccount(user)) {
+      if (route.view === "record") return {};
+      return { redirect: "#/record" };
+    }
     if (recording && !canRecord(user)) {
       if (user.role === "professor") return { redirect: "#/faculty" };
       return { route: { path: route.path, params: route.params, view: "auth", nav: "", title: "이용 안내", section: "students-only", auth: "students-only" } };
@@ -6663,6 +6951,7 @@
       onceRouteKey = "";
       location.hash = "#/once?mode=direct&scope=club&club=" + encodeURIComponent(clubId);
     }
+    if (isNonClubAccount()) { fail("학과 내 동아리 소속인만 기록을 작성할 수 있어요."); return; }
     if (!clubId) { fail("소속 동아리를 선택해 주세요."); return; }
     if (!cloud.on || !cloud.user) { fail("서버에 연결되지 않아 인증할 수 없어요. 새로고침해 주세요."); return; }
     var userId = currentUser().authorId;
@@ -6692,6 +6981,25 @@
     var select = document.getElementById("record-club");
     var note = document.getElementById("record-scope-note");
     if (!select) return;
+    var blocked = isNonClubAccount();
+    ["record-club-wrap", "record-pass-wrap", "record-auth"].forEach(function (id) {
+      var node = document.getElementById(id);
+      if (node) node.hidden = blocked;
+    });
+    if (blocked) {
+      select.innerHTML = "";
+      var needBlock = document.getElementById("record-member-need");
+      if (needBlock) {
+        needBlock.hidden = false;
+        needBlock.innerHTML = "<strong>학과 내 동아리 소속인만 기록을 작성할 수 있어요.</strong>";
+      }
+      var okBlock = document.getElementById("record-club-ok");
+      if (okBlock) okBlock.hidden = true;
+      if (note) note.hidden = true;
+      var alertBlock = document.getElementById("record-auth-alert");
+      if (alertBlock) alertBlock.hidden = true;
+      return;
+    }
     var wanted = parseRoute().params.get("club") || "";
     var passInput = document.getElementById("record-club-pass");
     if (passInput && passInput.type !== "password") setEye(passInput, false);
@@ -6704,7 +7012,10 @@
     if (clubs.some(function (club) { return club.clubId === wanted; })) select.value = wanted;
     else if (mine.length) select.value = mine[0].clubId;
     var need = document.getElementById("record-member-need");
-    if (need) need.hidden = !(cloud.on && !mine.length);
+    if (need) {
+      need.innerHTML = "<strong>동아리원만 기록을 작성할 수 있어요.</strong> 동아리를 고르고 비밀번호로 인증해 주세요.";
+      need.hidden = !(cloud.on && !mine.length);
+    }
     if (note) {
       note.hidden = !!clubs.length;
       note.textContent = clubs.length ? "" : "등록된 동아리가 없습니다.";
@@ -6727,7 +7038,7 @@
       return;
     }
     var demo = /^(S|A|P|T)\d+$/.test(member.userId);
-    root.innerHTML = '<header class="page-intro"><p class="kicker">MY PROFILE</p><h1>계정 설정</h1><p>' + esc(memberTypeText(user)) + '</p></header><form id="profile-form" class="flow-card"><p id="profile-alert" class="form-alert" role="status" hidden></p><label>닉네임<input name="displayName" maxlength="40" value="' + esc(member.displayName) + '"></label><p class="field-hint">실명, 학번, 메일, 비밀번호는 받지 않습니다. 회원 유형은 운영진이 부여하며 이 화면에서 바꿀 수 없습니다.</p><p>상태: ' + esc(accountLabel(member.accountStatus)) + '</p>' +
+    root.innerHTML = '<header class="page-intro"><p class="kicker">ACCOUNT</p><h1>나의 계정</h1><p>' + esc(memberTypeText(user)) + '</p></header><form id="profile-form" class="flow-card"><p id="profile-alert" class="form-alert" role="status" hidden></p><p>이메일: ' + esc(member.email || "이 브라우저 계정에는 메일이 없습니다.") + '</p><p>소속: ' + esc(affiliationText(user)) + '</p><label>닉네임<input name="displayName" maxlength="40" value="' + esc(member.displayName) + '"></label><p class="field-hint">실명, 학번, 비밀번호는 받지 않습니다.</p><p>상태: ' + esc(accountLabel(member.accountStatus)) + '</p>' +
       (demo ? '<p class="field-hint">이 계정은 교육용 시연 계정입니다. 앞으로 가입하는 회원 계정과 구분됩니다.</p>' : '') +
       '<button class="btn btn-blue" type="submit">닉네임 저장</button></form>';
   }
@@ -7187,6 +7498,9 @@
       var end = event.target.closest("[data-end-member]");
       if (end) endMembership(end.getAttribute("data-end-member"));
     });
+    document.getElementById("profile-root").addEventListener("click", function (event) {
+      if (event.target && event.target.id === "account-leave") cloudDeleteAccount();
+    });
     document.getElementById("profile-root").addEventListener("submit", function (event) {
       if (!event.target || event.target.id !== "profile-form") return;
       event.preventDefault();
@@ -7224,9 +7538,15 @@
       if (closeBtn) closeClub(closeBtn.getAttribute("data-club-close"));
     });
     document.getElementById("studio-main").addEventListener("submit", function (event) {
-      if (event.target.id !== "assign-leader") return;
+      if (event.target.id === "assign-leader") {
+        event.preventDefault();
+        assignLeader(event.target);
+        return;
+      }
+      var boardId = event.target.getAttribute && event.target.getAttribute("data-board-id");
+      if (!boardId) return;
       event.preventDefault();
-      assignLeader(event.target);
+      saveBoardAnswer(event.target);
     });
   }
 
@@ -7349,11 +7669,75 @@
     });
   }
 
+  function loadProfileRow(c, uid) {
+    function plain() {
+      return c.from("profiles").select("id,nickname,role").eq("id", uid).maybeSingle().then(function (res) {
+        return res.error ? { data: null, error: null } : res;
+      }).catch(function () { return { data: null, error: null }; });
+    }
+    return c.from("profiles").select("id,nickname,role,member_kind").eq("id", uid).maybeSingle().then(function (res) {
+      if (res.error) return plain();
+      return res;
+    }).catch(function () { return plain(); });
+  }
+
+  function cloudLoadBoard() {
+    state.board = state.board || [];
+    if (!cloud.on || !cloud.user) {
+      state.board = [];
+      state.boardMode = "ok";
+      return Promise.resolve();
+    }
+    return cloud.client.from("qa_posts").select("*").order("created_at", { ascending: false }).then(function (res) {
+      if (res.error) {
+        state.board = [];
+        state.boardMode = /qa_posts|schema cache|relation|PGRST/i.test(String(res.error.message || "")) ? "missing" : "unavailable";
+        return;
+      }
+      state.board = res.data || [];
+      state.boardMode = "ok";
+    }).catch(function () {
+      state.board = [];
+      state.boardMode = "unavailable";
+    });
+  }
+
+  function boardAdminHtml() {
+    if (state.boardMode === "missing") {
+      return '<article class="review-card"><h1>Q&A 답변</h1><p>Supabase에서 04_update.sql을 실행하면 학생 질문이 여기에 나타납니다.</p></article>';
+    }
+    var rows = (state.board || []).map(function (post) {
+      return '<article class="qa-board-item"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + "</p><p>" + esc(post.body) + "</p>" +
+        '<form data-board-id="' + esc(post.id) + '"><label>답변<textarea name="answer" maxlength="4000">' + esc(post.answer || "") + "</textarea></label>" +
+        '<button class="btn btn-blue" type="submit">답변 저장</button><p class="form-alert" role="status" hidden></p></form></article>';
+    }).join("");
+    return '<header class="studio-block"><h1>Q&A 답변</h1><p>학생 질문의 본문은 바꾸지 않고, 답변만 저장합니다.</p></header>' +
+      (rows || '<p class="empty">아직 질문이 없습니다.</p>');
+  }
+
+  function saveBoardAnswer(form) {
+    var id = form.getAttribute("data-board-id");
+    var answer = String(form.elements.answer.value || "").trim();
+    var note = form.querySelector(".form-alert");
+    var button = form.querySelector("button");
+    if (button) button.disabled = true;
+    cloud.client.from("qa_posts").update({ answer: answer }).eq("id", id).select("*").maybeSingle().then(function (res) {
+      if (res.error) throw res.error;
+      if (!res.data) throw new Error("답변을 저장할 권한이 없어요.");
+      state.board = (state.board || []).map(function (post) { return post.id === id ? res.data : post; });
+      if (note) { note.hidden = false; note.textContent = "답변을 저장했어요."; }
+      if (button) button.disabled = false;
+    }).catch(function (err) {
+      if (button) button.disabled = false;
+      if (note) { note.hidden = false; note.textContent = "저장하지 못했어요. " + cloudErrorText(err); }
+    });
+  }
+
   function cloudLoadUser(seq) {
     var c = cloud.client;
     var uid = cloud.user.id;
     return Promise.all([
-      c.from("profiles").select("id,nickname,role").eq("id", uid).maybeSingle(),
+      loadProfileRow(c, uid),
       c.from("club_members").select("club_id,joined_at").eq("user_id", uid),
       c.from("records").select("id,data").order("updated_at", { ascending: false }),
       c.from("bookmarks").select("record_id,saved_at").eq("user_id", uid),
@@ -7390,18 +7774,22 @@
       });
       state.userId = uid;
       cloudSetModes();
-      if (!admin) { state.logs = []; cloud.logSnap = {}; return null; }
-      return c.from("admin_logs").select("id,data").order("created_at", { ascending: true }).then(function (res) {
-        if (seq !== cloud.loadSeq) return;
-        if (res.error) throw res.error;
-        cloud.logSnap = {};
-        state.logs = (res.data || []).map(function (row) {
-          var log = row.data || {};
-          log.logId = row.id;
-          cloud.logSnap[row.id] = true;
-          return log;
+      var logsJob = Promise.resolve();
+      if (!admin) { state.logs = []; cloud.logSnap = {}; }
+      else {
+        logsJob = c.from("admin_logs").select("id,data").order("created_at", { ascending: true }).then(function (res) {
+          if (seq !== cloud.loadSeq) return;
+          if (res.error) throw res.error;
+          cloud.logSnap = {};
+          state.logs = (res.data || []).map(function (row) {
+            var log = row.data || {};
+            log.logId = row.id;
+            cloud.logSnap[row.id] = true;
+            return log;
+          });
         });
-      });
+      }
+      return Promise.all([logsJob, cloudLoadBoard()]);
     });
   }
 
@@ -7625,7 +8013,7 @@
         DEPT_CLUBS.map(function (c) { return '<option value="' + c.clubId + '">' + esc(c.label) + "</option>"; }).join("") +
         '</select></label>' +
         '<label><span>동아리 비밀번호</span><input name="clubPass" type="password" autocomplete="off"></label></div>' +
-        '<p class="field-hint" id="auth-guest-note" hidden>동아리원이 아니면 기록 보기와 첨부파일 내려받기를 할 수 있어요.</p>' +
+        '<p class="field-hint" id="auth-guest-note" hidden>동아리원이 아니면 기록 보기와 첨부파일 내려받기는 할 수 있지만, 기록 작성은 할 수 없어요. 나중에 비밀번호를 알아도 동아리원으로 바뀌지 않아요.</p>' +
         '<button class="btn btn-blue" type="submit">가입 완료</button></form>' +
         '<p><a href="#/logout">로그아웃</a></p>');
       return;
@@ -7724,10 +8112,13 @@
       if (choice.value === "yes" && (!clubId || !clubPass)) { cloudAuthAlert("동아리를 고르고 비밀번호를 입력해 주세요."); return; }
       submit.disabled = true;
       cloudAuthAlert("");
-      var joined = choice.value !== "yes" ? Promise.resolve() :
-        cloud.client.rpc("join_club", { p_club: clubId, p_password: clubPass }).then(function (res) {
+      var joined = choice.value === "yes"
+        ? cloud.client.rpc("join_club", { p_club: clubId, p_password: clubPass }).then(function (res) {
           if (res.error) throw res.error;
           if (res.data !== true) throw new Error("동아리 비밀번호가 일치하지 않아요.");
+        })
+        : cloud.client.rpc("declare_guest").then(function (res) {
+          if (res.error && !/declare_guest|could not find|schema cache|PGRST202/i.test(String(res.error.message || res.error.code || ""))) throw res.error;
         });
       joined.then(function () {
         return cloud.client.from("profiles").update({ nickname: nickname }).eq("id", cloud.user.id);
@@ -7787,15 +8178,52 @@
 
   // ----- 계정 설정 (닉네임) -----
   function cloudRenderProfile(root, user) {
-    var member = findMember(user.authorId) || {};
+    var member = {};
+    var belong = "";
+    var notice = "";
+    try {
+      member = findMember(user.authorId) || {};
+      belong = affiliationText(user);
+    } catch (err) {
+      notice = "계정 정보 일부를 불러오지 못했어요.";
+    }
+    var email = member.email || (cloud.user && cloud.user.email) || "";
+    if (!email) notice = notice || "계정 정보 일부를 불러오지 못했어요.";
     var admin = isAdmin(user);
-    root.innerHTML = '<header class="page-intro"><p class="kicker">MY PROFILE</p><h1>계정 설정</h1><p>' + esc(admin ? "운영 관리자 계정" : "행정학과 학생 계정") + '</p></header>' +
-      '<form id="profile-form" class="flow-card"><p id="profile-alert" class="form-alert" role="status" hidden></p>' +
-      '<p>가입 메일: ' + esc(member.email || "") + '</p>' +
+    root.innerHTML = '<header class="page-intro"><p class="kicker">ACCOUNT</p><h1>나의 계정</h1><p>' + esc(admin ? "운영 관리자 계정" : "행정학과 학생 계정") + '</p></header>' +
+      '<form id="profile-form" class="flow-card"><p id="profile-alert" class="form-alert" role="status"' + (notice ? "" : " hidden") + ">" + esc(notice) + "</p>" +
+      '<p>이메일: ' + esc(email) + '</p>' +
+      '<p>소속: ' + esc(belong) + '</p>' +
       '<label>닉네임<input name="displayName" maxlength="30" value="' + esc(member.displayName || "") + '"></label>' +
       '<p class="field-hint">새로 쓰는 경험카드의 작성자 칸에 이 닉네임이 들어가요. 회원 유형(학생·관리자)은 이 화면에서 바꿀 수 없어요.</p>' +
       (admin ? '<p class="field-hint">관리자 계정은 공개 승인·수정 요청·공개 중단만 할 수 있고, 기록 작성·저장·도움이 됐어요는 쓸 수 없어요.</p>' : "") +
-      '<button class="btn btn-blue" type="submit">닉네임 저장</button></form>';
+      '<button class="btn btn-blue" type="submit">닉네임 저장</button></form>' +
+      (admin ? "" : '<section class="flow-card"><h2>회원 탈퇴</h2><p>탈퇴하면 로그인 계정과 작성한 기록, 저장, 동아리 인증이 삭제되고 되돌릴 수 없어요.</p><button type="button" class="btn btn-line" id="account-leave">회원 탈퇴</button></section>');
+  }
+
+  function cloudDeleteAccount() {
+    if (isAdmin()) {
+      window.alert("관리자 계정은 이 화면에서 탈퇴할 수 없어요.");
+      return;
+    }
+    if (!window.confirm("탈퇴하면 계정과 작성한 기록이 삭제되고 복구할 수 없어요. 탈퇴할까요?")) return;
+    var button = document.getElementById("account-leave");
+    if (button) button.disabled = true;
+    cloud.client.rpc("delete_own_account").then(function (res) {
+      if (res.error) throw res.error;
+      clearAccountUi();
+      state.userId = "";
+      return cloud.client.auth.signOut().catch(function () { return null; });
+    }).then(function () {
+      location.hash = "#/";
+      return cloudLoad();
+    }).then(render).catch(function (err) {
+      if (button) button.disabled = false;
+      var missing = /delete_own_account|could not find|schema cache|PGRST202/i.test(String(err && (err.message || err.code) || ""));
+      window.alert(missing
+        ? "서버 설정 적용 후 사용 가능"
+        : "탈퇴를 마치지 못했어요. " + cloudErrorText(err));
+    });
   }
 
   function cloudSaveNickname(form) {

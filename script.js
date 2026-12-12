@@ -40,10 +40,9 @@
   };
 
   var USERS = [
-    { authorId: "S01", groupId: "G01", groupName: "가상 정책연구학회", role: "student" },
-    { authorId: "S02", groupId: "G01", groupName: "가상 정책연구학회", role: "student" },
-    { authorId: "S03", groupId: "G02", groupName: "가상 행사기획팀", role: "student" },
-    { authorId: "A01", groupId: "", groupName: "지식관리 담당자", role: "admin" },
+    { authorId: "S01", groupId: "NEOUL", groupName: "너울", role: "student" },
+    { authorId: "S02", groupId: "NEOUL", groupName: "너울", role: "student" },
+    { authorId: "S03", groupId: "WHY", groupName: "WHY NOT", role: "student" },
     { authorId: "A02", groupId: "", groupName: "플랫폼 운영 담당자", role: "admin" }
   ];
 
@@ -56,24 +55,25 @@
 
   var VIS_LABEL = {
     private: "나만 보기",
-    club: "우리 동아리",
+    club: "해당 동아리원에게만 공개",
     department: "행정학과 전체"
   };
 
   // V4: 활동 유형은 다섯 가지. 이전 기록의 유형 값은 저장된 그대로 두고 화면에서만 새 유형으로 묶는다.
-  var NEW_CATEGORIES = ["공모전", "대외활동", "동아리 자체 활동", "학과 주체 및 연계 활동", "기타"];
+  var NEW_CATEGORIES = ["공모전", "대외활동", "동아리 자체 활동", "학과 주최 및 연계 활동", "기타"];
   // V5: 개인 활동 기록은 4개, 동아리 활동 기록은 '동아리 자체 활동'을 맨 앞에 더해 5개.
-  var PERSONAL_CATEGORIES = ["공모전", "대외활동", "학과 주체 및 연계 활동", "기타"];
-  var CLUB_CATEGORIES = ["동아리 자체 활동", "공모전", "대외활동", "학과 주체 및 연계 활동", "기타"];
+  var PERSONAL_CATEGORIES = ["공모전", "대외활동", "학과 주최 및 연계 활동", "기타"];
+  var CLUB_CATEGORIES = ["공모전", "대외활동", "동아리 자체 활동", "학과 주최 및 연계 활동", "기타"];
   var CATEGORIES = NEW_CATEGORIES.slice();
   var LEGACY_CATEGORY = {
+    "학과 주체 및 연계 활동": "학과 주최 및 연계 활동",
     "동아리 내 자체활동": "동아리 자체 활동",
     "동아리 활동": "동아리 자체 활동",
     "동아리 운영 및 인수인계": "동아리 자체 활동",
     "인수인계 작성": "동아리 자체 활동",
-    "학과 연계활동": "학과 주체 및 연계 활동",
-    "학과 연계 활동": "학과 주체 및 연계 활동",
-    "학과 활동": "학과 주체 및 연계 활동",
+    "학과 연계활동": "학과 주최 및 연계 활동",
+    "학과 연계 활동": "학과 주최 및 연계 활동",
+    "학과 활동": "학과 주최 및 연계 활동",
     "인턴십 및 대외활동": "대외활동",
     "프로젝트": "기타",
     "수업 및 학습자료": "기타"
@@ -94,13 +94,26 @@
     var hit = DEPT_CLUBS.filter(function (item) { return item.clubId === clubId; })[0];
     return hit ? hit.label : "";
   }
+  // 동아리원 인증. 비밀번호 확인은 서버(join_club)에서만 하고, 여기에는 이번에 고른 동아리만 기억한다.
+  var CLUB_AUTH_KEY = "p_infinite_club_gate_v1";
+  function readClubAuth() {
+    try {
+      var data = JSON.parse(sessionStorage.getItem(CLUB_AUTH_KEY) || "null");
+      if (!data || !data.clubId || data.userId !== currentUser().authorId) return null;
+      return isActiveMember(data.userId, data.clubId) ? data : null;
+    } catch (e) { return null; }
+  }
+  function clubAuthFor(clubId) {
+    var data = readClubAuth();
+    return data && data.clubId === clubId ? data : null;
+  }
 
   // 예은이 제공 저장소의 원본 공통 양식. 학생 경험카드 및 개인 첨부와 구분.
   var ACTIVITY_TEMPLATE = {fileId:"LF01",title:"동아리 활동 기록지",category:"동아리 운영 및 인수인계",documentType:"동아리 활동 기록 양식",year:"2026",description:"활동 개요, 배경, 진행 과정, 결과, 시행착오 및 다음 기수에게 전달할 내용을 정리하는 양식입니다.",tags:["동아리","활동기록","인수인계","P-PASSPORT"],keywords:["인수인계서","활동 기록지","활동기록지","동아리 활동 기록지","양식"],filePath:"assets/library/행정학과_동아리_활동기록지.docx",registeredAt:"2026-12-10T00:49:55.000Z"};
   function templateCardHtml(){
     if(!canUseService())return "";
     var f=ACTIVITY_TEMPLATE;
-    return '<article class="exp-card template-card"><span class="exp-tab">공통 양식 · DOCX</span><h3 class="exp-title">'+esc(f.title)+'</h3><p class="exp-meta">'+esc(f.category)+' · 팀 제작 양식</p><p class="exp-summary">'+esc(f.description)+'</p><div class="template-actions">'+templateDownloadHtml()+(canRecord()?'<a class="btn btn-line" href="#/once?mode=direct&scope=personal&category=handover&template=LF01">웹에서 작성</a>':'')+'</div></article>';
+    return '<article class="exp-card template-card"><span class="exp-tab">공통 양식 · DOCX</span><h3 class="exp-title">'+esc(f.title)+'</h3><p class="exp-meta">'+esc(f.category)+' · 팀 제작 양식</p><p class="exp-summary">'+esc(f.description)+'</p><div class="template-actions">'+templateDownloadHtml()+(canRecord()?'<a class="btn btn-line" href="#/record">웹에서 작성</a>':'')+'</div></article>';
   }
   function templateDownloadHtml(){return '<a class="btn btn-line" data-template-download="LF01" href="'+esc(ACTIVITY_TEMPLATE.filePath)+'" download="행정학과_동아리_활동기록지.docx">원본 DOCX 다운로드</a>';}
   function templateMatches(params){
@@ -167,89 +180,89 @@
   };
 
   var onceSavedId = null;
+  var onceNotice = "";
   var onceRouteKey = "";
   var onceRemoved = [];
   var passportNotice = null;
   var archiveNotice = "";
   var studioNotice = null;
+  var sideFold = { clubs: false, cats: false };
   var leaveTarget = "";
   var FILE_LIMIT = 8 * 1024 * 1024;
 
-  function seedRecords() {
+  function exampleCardSpecs() {
     return [
-      {
-        recordId: "X01",
-        authorId: "S01",
-        groupId: "G01",
-        groupName: "가상 정책연구학회",
-        title: "동아리 활동 기록",
-        year: "2026",
-        category: "동아리 활동",
-        documentType: "직접 작성",
-        originalContent: "가상 정책연구학회에서 한 학기 동안 읽은 자료와 회의에서 나눈 내용을 개인적으로 메모했다. 이 기록은 아직 비공개 초안이다.",
-        source: "개인 메모",
-        tags: ["동아리", "회의"],
-        aiConsent: false,
-        situation: "",
-        difficulty: "",
-        action: "",
-        lesson: "",
-        authorVerified: false,
-        shareConsent: false,
-        visibility: "private",
-        status: "draft",
-        createdAt: "2026-03-02T09:00:00.000Z",
-        updatedAt: "2026-03-02T09:00:00.000Z"
-      },
       {
         recordId: "X02",
         authorId: "S02",
-        groupId: "G01",
-        groupName: "가상 정책연구학회",
+        materialAuthor: "가상 학생 S02",
+        groupId: "NEOUL",
+        groupName: "너울 (정책학회)",
         title: "정책토론 준비 경험",
         year: "2026",
-        category: "동아리 활동",
-        documentType: "회의록",
-        originalContent: "가상 정책연구학회 내부 토론을 앞두고 주제 정리와 역할 나누기를 회의록으로 남겼다.",
-        source: "가상 정책연구학회 회의록",
+        category: "동아리 자체 활동",
+        originalContent: "회의에서 읽을 자료의 순서와 발언 역할을 정하고 정책토론을 준비했다.",
+        action: "회의에서 읽을 자료의 순서와 발언 역할을 정하고 정책토론을 준비했다.",
+        difficulty: "어떤 자료를 먼저 읽어야 하는지 순서가 정해져 있지 않아 준비가 늦어졌다.",
+        lesson: "토론 전에 읽을 순서와 역할을 한 장에 적어 공유하면 준비가 수월하다.",
         tags: ["토론", "동아리"],
-        aiConsent: false,
-        situation: "학기 중 내부 정책토론을 앞두고 자료가 여러 사람에게 흩어져 있었다.",
-        difficulty: "어떤 자료를 먼저 읽어야 하는지 순서가 합의되어 있지 않았다.",
-        action: "회의에서 읽을 자료의 순서와 발언 역할을 나누고 회의록에 적었다.",
-        lesson: "토론 전에 읽을 순서와 역할을 한 장에 적어두면 다음 준비 시간이 줄어든다.",
-        authorVerified: true,
-        shareConsent: true,
-        visibility: "club",
-        status: "approved",
         createdAt: "2026-04-11T09:00:00.000Z",
         updatedAt: "2026-04-12T09:00:00.000Z"
       },
       {
         recordId: "X03",
         authorId: "S03",
-        groupId: "G02",
-        groupName: "가상 행사기획팀",
-        title: "행사 운영 노하우",
+        materialAuthor: "가상 학생 S03",
+        groupId: "WHY",
+        groupName: "WHY NOT (진로학회)",
+        title: "진로 행사 운영 노하우",
         year: "2025",
-        category: "동아리 운영 및 인수인계",
-        documentType: "인수인계서",
-        originalContent: "가상 행사기획팀의 작은 행사 준비 순서를 다음 운영을 위해 정리했다.",
-        source: "가상 행사기획팀 인수인계 메모",
+        category: "동아리 자체 활동",
+        originalContent: "진로 행사의 준비 순서를 행사 전, 당일, 행사 후로 나눠 정리했다.",
+        action: "진로 행사의 준비 순서를 행사 전, 당일, 행사 후로 나눠 정리했다.",
+        difficulty: "장소, 홍보, 당일 역할이 서로 다른 메모에 흩어져 있어 확인이 어려웠다.",
+        lesson: "담당자가 바뀌기 전에 순서를 세 구간으로 정리해 두면 인수인계가 쉽다.",
         tags: ["행사", "인수인계"],
-        aiConsent: false,
-        situation: "행사를 맡은 사람이 바뀌면서 준비 순서가 말로만 남아 있었다.",
-        difficulty: "장소, 홍보, 당일 역할이 서로 다른 메모에 나뉘어 있었다.",
-        action: "준비 순서를 행사 전, 당일, 행사 후로 나누어 한 기록에 모았다.",
-        lesson: "역할이 바뀌기 전에 순서를 세 구간으로 남겨 두면 다음 사람이 같은 질문을 반복하지 않는다.",
-        authorVerified: true,
-        shareConsent: true,
-        visibility: "department",
-        status: "approved",
         createdAt: "2025-11-02T09:00:00.000Z",
         updatedAt: "2026-01-20T09:00:00.000Z"
       }
     ];
+  }
+
+  function publishedExample(spec) {
+    return {
+      recordId: spec.recordId,
+      authorId: spec.authorId,
+      materialAuthor: spec.materialAuthor,
+      groupId: spec.groupId,
+      groupName: spec.groupName,
+      title: spec.title,
+      year: spec.year,
+      category: spec.category,
+      documentType: "직접 작성",
+      entryMode: "direct",
+      originalContent: spec.originalContent,
+      source: "",
+      tags: spec.tags.slice(),
+      aiConsent: false,
+      situation: "",
+      difficulty: spec.difficulty,
+      action: spec.action,
+      lesson: spec.lesson,
+      authorVerified: true,
+      shareConsent: true,
+      rightsConfirmed: true,
+      fileShareConsent: false,
+      visibility: "department",
+      status: "approved",
+      held: false,
+      createdAt: spec.createdAt,
+      updatedAt: spec.updatedAt
+    };
+  }
+
+  function seedRecords() {
+    return exampleCardSpecs().map(publishedExample);
   }
 
   function safeGet(key) {
@@ -338,6 +351,18 @@
         } else {
           state.faqs = parsedFaqs.filter(function (item) { return item && typeof item.faqId === "string"; });
           state.faqMode = "ok";
+          var faqPatched = false;
+          state.faqs.forEach(function (item) {
+            if (item.question === "작성 중인 기록은 어디에서 확인하나요?" && item.answer.indexOf("내 기록") !== -1) {
+              item.answer = "MY ARCHIVE의 작성 중 필터에서 확인하고 이어 작성할 수 있습니다.";
+              faqPatched = true;
+            }
+            if (item.question === "다른 학생의 경험카드를 저장할 수 있나요?" && item.answer.indexOf("저장한 카드") !== -1) {
+              item.answer = "열람할 수 있는 카드에는 저장 표시를 남길 수 있습니다. 기록 관리는 MY ARCHIVE의 동아리 활동 기록에서 합니다.";
+              faqPatched = true;
+            }
+          });
+          if (faqPatched) safeSet(KEYS.faq, JSON.stringify(state.faqs));
         }
       } catch (err) {
         state.faqs = [];
@@ -350,6 +375,7 @@
     });
     state.askMode = asks.mode;
     loadMembershipStores();
+    ensureExampleCards();
 
     var session = safeGet(KEYS.session);
     if (!session.ok) {
@@ -454,8 +480,12 @@
     return new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium" }).format(date);
   }
 
+  function isClubActivityRecord(record) {
+    return !!(record && clubShortLabel(record.groupId));
+  }
+
   function isLibraryVisible(record) {
-    if (!record || record.held === true) return false;
+    if (!isClubActivityRecord(record) || record.held === true) return false;
     return record.visibility === "department" &&
       record.status === "approved" &&
       record.shareConsent === true &&
@@ -464,7 +494,7 @@
 
   function canView(record, user) {
     user = user || currentUser();
-    if (!record) return false;
+    if (!isClubActivityRecord(record)) return false;
     // V4: 학과 공개가 승인된 경험카드는 로그인하지 않아도 열람할 수 있다.
     if (!user.authorId && isLibraryVisible(record)) return true;
     if (!canUseService(user)) return false;
@@ -482,6 +512,23 @@
     });
   }
 
+  // 라이브러리 열람: 학과 승인 카드는 모두, 동아리 공개 카드는 그 동아리 소속 계정만.
+  function libraryRecords() {
+    var user = currentUser();
+    return state.records.filter(function (record) {
+      if (!isClubActivityRecord(record) || record.held === true) return false;
+      if (isLibraryVisible(record)) return true;
+      return record.visibility === "club" &&
+        record.status === "approved" &&
+        record.shareConsent === true &&
+        record.authorVerified === true &&
+        !!user.authorId &&
+        isActiveMember(user.authorId, record.groupId);
+    }).sort(function (a, b) {
+      return String(b.updatedAt).localeCompare(String(a.updatedAt));
+    });
+  }
+
   function findRecord(id) {
     return state.records.filter(function (record) { return record.recordId === id; })[0] || null;
   }
@@ -494,6 +541,8 @@
   }
 
   function nextRecordId() {
+    // 실서비스: 여러 사람이 동시에 기록하므로 겹치지 않는 번호를 만든다.
+    if (cloud.on) return "X" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
     var max = 3;
     state.records.forEach(function (record) {
       var match = /^X(\d+)$/.exec(record.recordId || "");
@@ -512,6 +561,7 @@
   }
 
   function persistRecords() {
+    if (cloud.on) return cloudSyncRecords();
     if (state.recordsMode !== "ok") return false;
     var wrote = safeSet(KEYS.records, JSON.stringify(state.records));
     if (!wrote) state.recordsMode = "unavailable";
@@ -520,6 +570,7 @@
   }
 
   function persistLogs() {
+    if (cloud.on) return cloudSyncLogs();
     if (state.logsMode !== "ok") return false;
     var wrote = safeSet(KEYS.logs, JSON.stringify(state.logs));
     if (!wrote) state.logsMode = "unavailable";
@@ -566,7 +617,7 @@
     if (record.visibility === "department" && record.status === "approved" && record.shareConsent === true && record.authorVerified === true) return "학과 공개 완료";
     if (record.visibility === "department" && record.status === "pending" && record.shareConsent === true && record.authorVerified === true) return "학과 공개 검토 대기";
     if (record.visibility === "club" && record.status === "approved" && record.shareConsent === true && record.authorVerified === true) return "동아리 공유";
-    if (record.authorVerified === true && record.visibility === "private" && record.shareConsent !== true) return "개인 기록 완료";
+    if (record.authorVerified === true && record.visibility === "private" && record.shareConsent !== true) return "나만 보기";
     return "작성 중";
   }
 
@@ -575,8 +626,7 @@
   }
 
   function onceHref(record) {
-    var mode = record.entryMode === "direct" || record.entryMode === "template" ? record.entryMode : "material";
-    return "#/once?id=" + encodeURIComponent(record.recordId) + "&mode=" + mode;
+    return "#/once?id=" + encodeURIComponent(record.recordId) + "&mode=direct";
   }
 
   function resolveGroup() {
@@ -603,7 +653,7 @@
 
   function groupFieldText() {
     var group = resolveGroup();
-    return group.groupId ? group.groupName : "개인 활동";
+    return group.groupId ? group.groupName : "소속 미기록";
   }
 
   function stepperHtml(active, id) {
@@ -657,6 +707,10 @@
   }
 
   function deleteStoredFile(recordId, fileId) {
+    if (cloud.on && cloud.user && String(recordId).indexOf("qa:") !== 0) {
+      return cloud.client.storage.from("attachments").remove([cloud.user.id + "/" + recordId + "/" + fileId])
+        .then(function (res) { return !res.error; }).catch(function () { return false; });
+    }
     return openFileDb().then(function (db) {
       return new Promise(function (resolve) {
         var tx = db.transaction("files", "readwrite");
@@ -680,6 +734,19 @@
       meta.note = "8MB를 넘어 보관하지 않았습니다.";
       return Promise.resolve(meta);
     }
+    if (cloud.on && cloud.user) {
+      // 실서비스: 첨부파일은 Supabase Storage(비공개 보관함)에 {내 id}/{기록 id}/{파일 id} 경로로 올린다.
+      var path = cloud.user.id + "/" + recordId + "/" + fileId;
+      return cloud.client.storage.from("attachments").upload(path, file, { contentType: meta.mime, upsert: false }).then(function (res) {
+        if (res.error) throw res.error;
+        meta.stored = true;
+        meta.path = path;
+        return meta;
+      }).catch(function () {
+        meta.note = "서버에 파일을 올리지 못했습니다.";
+        return meta;
+      });
+    }
     return idbPut(recordId + ":" + fileId, { name: file.name, mime: meta.mime, blob: file }).then(function () {
       meta.stored = true;
       return meta;
@@ -691,6 +758,7 @@
 
   function openStoredFile(recordId, fileId, noteId) {
     var note = document.getElementById(noteId || "once-alert") || document.getElementById("once-alert");
+    if (cloud.on) { cloudOpenFile(recordId, fileId, note); return; }
     idbGet(recordId + ":" + fileId).then(function (data) {
       if (!data || !data.blob) {
         note.hidden = false;
@@ -737,14 +805,17 @@
       (saved ? "저장 취소" : "경험카드 저장") + (me ? "" : " (로그인 필요)") + '" title="' + (saved ? "저장 취소" : "저장") + '">' + bookmarkIcon(saved) + (withText ? "<span>" + (saved ? "저장됨" : "저장") + "</span>" : "") + "</button>";
   }
   function cardActionsHtml(record, withText) {
+    if (isAdmin()) return "";
     return '<div class="card-actions">' + reactionHtml(record, withText) + bookmarkHtml(record, withText) + "</div>";
   }
   function toggleReaction(id){
     if(needLogin())return;
+    if(isAdmin()){window.alert("관리자 계정은 도움이 됐어요를 누를 수 없어요.");return;}
     var r=findRecord(id),me=currentUser().authorId;
     if(!canUseService()||!reactionVisible(r)||r.authorId===me||state.reactionsMode!=="ok")return;
     var before=state.reactions.slice(),on=before.some(function(x){return x.recordId===id&&x.authorId===me;});
     state.reactions=on?before.filter(function(x){return !(x.recordId===id&&x.authorId===me);}):before.concat([{recordId:id,authorId:me,createdAt:new Date().toISOString()}]);
+    if(cloud.on){cloudToggleReaction(id,!on,before);render();return;}
     if(!safeSet(KEYS.reactions,JSON.stringify(state.reactions))){state.reactions=before;window.alert("반응을 저장하지 못했습니다.");return;}
     render();
   }
@@ -761,8 +832,7 @@
     return member ? member.displayName : "작성자 미기록";
   }
   function cardHtml(record) {
-    var tags = Array.isArray(record.tags) ? record.tags.slice(0, 3) : [];
-    var group = recordGroupLabel(record) || "개인 활동";
+    var group = recordGroupLabel(record) || "소속 미기록";
     return '<article class="exp-card" data-card-link="' + esc(record.recordId) + '">' +
       '<a class="exp-tab" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title) + "</a>" +
@@ -770,11 +840,7 @@
       '<dl class="exp-answers">' + QUESTIONS.map(function (item) {
         return "<div><dt>" + item[2] + "</dt><dd>" + esc(fieldText(answerText(record, item[0]))) + "</dd></div>";
       }).join("") + "</dl>" +
-      '<div class="exp-foot"><ul class="tags">' +
-      tags.map(function (tag) {
-        return '<li><a href="' + libraryQuery(new URLSearchParams(), { tag: [tag] }) + '">#' + esc(tag) + "</a></li>";
-      }).join("") +
-      "</ul>" + cardActionsHtml(record, false) + "</div></article>";
+      '<div class="exp-foot">' + cardActionsHtml(record, false) + "</div></article>";
   }
 
   function renderCards(target, records, emptyText) {
@@ -853,7 +919,7 @@
   }
 
   function updateNav(nav) {
-    document.querySelectorAll("#site-nav a[data-nav]").forEach(function (link) {
+    document.querySelectorAll("#site-nav a[data-nav], #nav-ask").forEach(function (link) {
       if (link.getAttribute("data-nav") === nav && nav) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
@@ -861,8 +927,11 @@
     if (libBtn) libBtn.classList.toggle("is-current", nav === "library");
     var route = parseRoute();
     var club = route.view === "results" ? (route.params.get("club") || "") : "";
+    var libraryAll = route.view === "results" && !route.params.toString();
     document.querySelectorAll("#nav-library-menu a").forEach(function (link) {
-      if (link.getAttribute("data-club") === club) link.setAttribute("aria-current", "page");
+      var id = link.getAttribute("data-club");
+      var on = id ? id === club : libraryAll;
+      if (on) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
   }
@@ -899,7 +968,9 @@
     var active = canUseService(user);
     var loggedIn = !!user.authorId;
     var whoText = loggedIn ? user.displayName : "방문자";
-    document.getElementById("current-user").textContent = user.authorId || "방문자";
+    document.getElementById("current-user").textContent = loggedIn ? user.displayName : "방문자";
+    var demoMenu = document.querySelector(".demo-menu");
+    if (demoMenu) demoMenu.hidden = cloud.on;
     document.getElementById("menu-user").textContent = whoText;
     var meta = document.getElementById("menu-meta");
     if (meta) meta.textContent = loggedIn ? memberTypeText(user) : "";
@@ -909,20 +980,18 @@
     if (navLogin) navLogin.hidden = loggedIn;
     var archiveLink = document.getElementById("menu-archive");
     if (archiveLink) archiveLink.hidden = !(active && user.role === "student");
-    var savedLink = document.getElementById("menu-saved");
-    if (savedLink) savedLink.hidden = !(active && user.role === "student");
-    var clubsLink = document.getElementById("menu-clubs");
-    if (clubsLink) clubsLink.hidden = !(active && user.role === "student");
     var facultyLink = document.getElementById("menu-faculty");
     if (facultyLink) facultyLink.hidden = !(active && user.role === "professor");
-    var profileLink = document.getElementById("menu-profile");
-    if (profileLink) profileLink.hidden = !loggedIn;
-    var who = document.getElementById("studio-who");
-    if (who) who.textContent = loggedIn ? (user.displayName + (user.duty && user.duty !== user.displayName ? " · " + user.duty : "")) : "방문자";
     var footerStudio = document.getElementById("footer-studio");
     if (footerStudio) footerStudio.hidden = true;
     var navStudio = document.getElementById("nav-studio");
     if (navStudio) navStudio.hidden = !admin;
+    var studioCount = document.getElementById("studio-nav-count");
+    if (studioCount) {
+      var waiting = reviewQueue().length;
+      studioCount.hidden = !admin || waiting < 1;
+      studioCount.textContent = String(waiting);
+    }
   }
 
   function closeLibraryMenu() {
@@ -939,10 +1008,6 @@
     document.getElementById("profile-btn").setAttribute("aria-expanded", "false");
     document.getElementById("site-nav").classList.remove("is-open");
     document.getElementById("nav-toggle").setAttribute("aria-expanded", "false");
-    var studioMenu = document.getElementById("studio-user-menu");
-    var studioBtn = document.getElementById("studio-user-btn");
-    if (studioMenu) studioMenu.hidden = true;
-    if (studioBtn) studioBtn.setAttribute("aria-expanded", "false");
   }
 
   function renderHome() {
@@ -956,8 +1021,8 @@
   function renderLibrary() {
     renderCards(
       document.getElementById("library-recent"),
-      publicRecords().slice(0, 3),
-      "아직 학과에 공개된 경험카드가 없습니다."
+      libraryRecords().slice(0, 3),
+      "열람할 수 있는 경험카드가 없습니다."
     );
   }
 
@@ -992,14 +1057,13 @@
 
   function searchPool(params) {
     var q = (params.get("q") || "").trim().toLowerCase();
-    var cats = selectedValues(params, "cat");
+    var cats = selectedValues(params, "cat").slice(0, 1);
     var tags = selectedValues(params, "tag");
     var club = params.get("club") || "";
-    var list = publicRecords().filter(function (record) {
+    var list = libraryRecords().filter(function (record) {
       // V5: 기록 유형(개인 활동 / 동아리 활동) → 동아리(너울 / WHY NOT / 행아웃) 순서로 좁힌다.
-      if (club === "personal" && record.groupId) return false;
-      if (club === "clubs" && !record.groupId) return false;
-      if (club && club !== "personal" && club !== "clubs" && record.groupId !== club) return false;
+      if (!isClubActivityRecord(record) || club === "personal") return false;
+      if (club && club !== "clubs" && record.groupId !== club) return false;
       if (cats.length && cats.indexOf(normCategory(record.category)) === -1) return false;
       var recordTags = Array.isArray(record.tags) ? record.tags : [];
       if (tags.length && tags.some(function (tag) { return recordTags.indexOf(tag) === -1; })) return false;
@@ -1017,28 +1081,35 @@
   function renderResults(params) {
     var input = document.getElementById("result-q");
     input.value = params.get("q") || "";
-    var chosenCats = selectedValues(params, "cat");
+    var chosenCats = selectedValues(params, "cat").slice(0, 1);
+    if (selectedValues(params, "cat").length > 1) {
+      location.hash = libraryQuery(params, { cat: chosenCats });
+      return;
+    }
     var chosenTags = selectedValues(params, "tag");
     var queryText = (params.get("q") || "").trim();
     var chosenClub = params.get("club") || "";
-    if (chosenClub && chosenClub !== "personal" && chosenClub !== "clubs" && !clubShortLabel(chosenClub)) chosenClub = "";
-    var clubName = chosenClub === "personal" ? "개인 활동" : (chosenClub === "clubs" ? "동아리 활동" : clubShortLabel(chosenClub));
+    if (chosenClub === "personal") {
+      location.hash = libraryQuery(params, { club: "" });
+      return;
+    }
+    if (chosenClub && chosenClub !== "clubs" && !clubShortLabel(chosenClub)) chosenClub = "";
+    var clubName = chosenClub === "clubs" ? "동아리 활동" : clubShortLabel(chosenClub);
     var filtered = chosenCats.length || chosenTags.length || queryText || chosenClub;
     var matches = searchPool(params);
     document.getElementById("result-title").textContent = clubName ? clubName + " 라이브러리" : "경험카드 라이브러리";
-    var scope = chosenClub === "personal" ? "personal" : (chosenClub ? "clubs" : "");
-    var pool = publicRecords();
+    var scope = chosenClub ? "clubs" : "";
+    var pool = libraryRecords();
     function countOf(fn) { return pool.filter(fn).length; }
     function sideLink(href, label, on, n, extraClass) {
       return '<a class="' + (extraClass || "") + '" href="' + href + '"' + (on ? ' aria-current="true"' : "") + "><span>" + esc(label) + "</span>" +
         (typeof n === "number" ? '<span class="side-count">' + n + "</span>" : "") + "</a>";
     }
-    // 기록 유형을 바꾸면 그 유형에 없는 활동 유형 선택은 풀어 준다.
     var clubBox = document.getElementById("side-clubs");
+    var clubsOpen = sideFold.clubs || (!!chosenClub && chosenClub !== "");
     var html = sideLink(libraryQuery(params, { club: "", cat: [] }), "전체", !chosenClub, pool.length) +
-      sideLink(libraryQuery(params, { club: "personal", cat: [] }), "개인 활동", chosenClub === "personal", countOf(function (r) { return !r.groupId; })) +
-      sideLink(libraryQuery(params, { club: "clubs", cat: [] }), "동아리 활동", chosenClub === "clubs", countOf(function (r) { return !!r.groupId; }), "side-parent" + (scope === "clubs" ? " is-open" : ""));
-    if (scope === "clubs") {
+      '<button type="button" class="side-parent' + (clubsOpen ? " is-open" : "") + '" data-side-toggle="clubs" aria-expanded="' + (clubsOpen ? "true" : "false") + '"' + (chosenClub === "clubs" ? ' aria-current="true"' : "") + '"><span>동아리 활동</span><span class="side-count">' + countOf(function (r) { return !!r.groupId; }) + "</span></button>";
+    if (clubsOpen) {
       html += '<div class="side-sub" role="group" aria-label="동아리">' + DEPT_CLUBS.map(function (c) {
         return sideLink(libraryQuery(params, { club: c.clubId }), c.label, chosenClub === c.clubId, countOf(function (r) { return r.groupId === c.clubId; }));
       }).join("") + "</div>";
@@ -1047,28 +1118,14 @@
     document.getElementById("result-count").textContent = (filtered ? "검색 결과 " : "전체 ") + matches.length + "개";
     document.getElementById("result-sort").value = params.get("sort") === "old" ? "old" : "new";
 
-    var catList = scope === "personal" ? PERSONAL_CATEGORIES : (scope === "clubs" ? CLUB_CATEGORIES : NEW_CATEGORIES);
-    document.getElementById("side-cat-hint").textContent = scope === "personal" ? "개인 활동 기준" : (scope === "clubs" ? "동아리 활동 기준" : "전체 기준");
+    var catList = CLUB_CATEGORIES;
+    document.getElementById("side-cat-hint").textContent = "동아리 활동 기준";
+    var catsOpen = sideFold.cats || chosenCats.length > 0;
     var cats = document.getElementById("side-cats");
-    cats.innerHTML = sideLink(libraryQuery(params, { cat: [] }), "전체", !chosenCats.length) +
-      catList.map(function (cat) {
-        return sideLink(libraryQuery(params, { cat: toggleValue(chosenCats, cat) }), cat, chosenCats.indexOf(cat) !== -1);
-      }).join("");
-
-    var tagSet = [];
-    publicRecords().forEach(function (record) {
-      (record.tags || []).forEach(function (tag) {
-        if (tagSet.indexOf(tag) === -1) tagSet.push(tag);
-      });
-    });
-    var tagBox = document.getElementById("side-tags");
-    tagBox.innerHTML = tagSet.length
-      ? tagSet.map(function (tag) {
-        var on = chosenTags.indexOf(tag) !== -1;
-        return '<a href="' + libraryQuery(params, { tag: toggleValue(chosenTags, tag) }) + '"' +
-          (on ? ' aria-current="page"' : "") + ">#" + esc(tag) + "</a>";
-      }).join("")
-      : '<span class="muted">공개 카드의 태그가 없습니다.</span>';
+    cats.innerHTML = '<button type="button" class="side-parent' + (catsOpen ? " is-open" : "") + '" data-side-toggle="cats" aria-expanded="' + (catsOpen ? "true" : "false") + '"' + (!chosenCats.length ? ' aria-current="true"' : "") + "><span>전체</span></button>" +
+      (catsOpen ? catList.map(function (cat) {
+        return sideLink(libraryQuery(params, { cat: [cat] }), cat, chosenCats.length === 1 && chosenCats[0] === cat);
+      }).join("") : "");
 
     var chips = [];
     if (chosenClub) chips.push('<a href="' + libraryQuery(params, { club: "" }) + '">' + esc(clubName) + " ×</a>");
@@ -1092,7 +1149,7 @@
     var slice = matches.slice((page - 1) * pageSize, page * pageSize);
     var list = document.getElementById("result-list");
     list.classList.toggle("is-list", state.listMode === "list");
-    renderCards(list, slice, "해당하는 학과 공개 경험카드가 없습니다.");
+    renderCards(list, slice, "열람할 수 있는 경험카드가 없습니다.");
 
     var pager = document.getElementById("result-pages");
     if (matches.length <= pageSize) {
@@ -1117,25 +1174,23 @@
   function renderDetail(path) {
     var root = document.getElementById("detail-root");
     var id = decodeURIComponent(path.split("/")[2] || "");
-    var record = /^X\d+$/.test(id) ? findRecord(id) : null;
+    var record = /^X[0-9A-Za-z]+$/.test(id) ? findRecord(id) : null;
     if (!record) {
-      root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>없는 경험카드입니다.</h1><p>번호가 없거나 이 브라우저에 저장되어 있지 않습니다.</p></div>';
+      root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>없는 경험카드입니다.</h1><p>삭제되었거나 볼 수 없는 기록입니다.</p></div>';
+      return;
+    }
+    if (!isClubActivityRecord(record)) {
+      root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>동아리 활동 기록만 표시합니다.</h1><p>이 기록은 삭제하지 않고 이 브라우저에 보관만 되어 있습니다.</p></div>';
       return;
     }
     var user = currentUser();
     if (!canView(record, user)) {
-      root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>이 경험카드는 열려 있지 않습니다.</h1><p>' + "이 기록은 지금 가상 사용자의 열람 범위 밖에 있습니다. 공개 범위는 모의 권한입니다.</p></div>";
+      root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>이 경험카드는 열려 있지 않습니다.</h1><p>' + "이 기록은 지금 계정의 열람 범위 밖에 있습니다.</p></div>";
       return;
     }
     // V5: 기록카드 상세는 활동내역 / 어려움 / 배운 점 세 가지만. 기록 상태·원본·검토 의견은
     // 공개 요청 전 마지막 단계(P-PASSPORT)와 '내 기록'에서 확인한다.
     var owner = record.authorId === user.authorId;
-    var tags = Array.isArray(record.tags) ? record.tags.filter(Boolean) : [];
-    var tagHtml = tags.length
-      ? '<ul class="tags detail-tag-list">' + tags.map(function (tag) {
-        return '<li><a href="' + libraryQuery(new URLSearchParams(), { tag: [tag] }) + '">#' + esc(tag) + "</a></li>";
-      }).join("") + "</ul>"
-      : "";
     var files = storedFiles(record);
     var fileHtml = "";
     if (files.length && (owner || record.fileShareConsent === true)) {
@@ -1147,17 +1202,16 @@
     }
     var ownerLink = owner ? '<p class="detail-owner-link"><a class="text-link" href="#/passport?id=' + esc(record.recordId) + '">내 기록 관리 →</a></p>' : "";
     root.innerHTML =
-      '<a class="back-link" href="' + (owner ? "#/archive?tab=mine" : "#/library/search") + '">' + (owner ? "← 나의 기록" : "← 라이브러리") + "</a>" +
+      '<a class="back-link" href="' + (owner ? "#/archive" : "#/library/search") + '">' + (owner ? "← 나의 기록" : "← 라이브러리") + "</a>" +
       '<article class="paper-doc detail-card">' +
-      '<div class="detail-head"><div><p class="kicker">' + esc(record.recordId) + "</p><h1>" + esc(record.title) + "</h1>" +
-      '<p class="exp-meta">' + esc(recordGroupLabel(record) || "개인 활동") + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p></div>" +
+      '<a class="exp-tab" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
+      '<div class="detail-head"><div><h1>' + esc(record.title) + "</h1>" +
+      '<p class="exp-meta">' + esc(recordGroupLabel(record) || "소속 미기록") + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p></div>" +
       cardActionsHtml(record, true) + "</div>" +
-      '<div class="meta-row"><a class="chip blue" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' +
-      esc(categoryLabel(record)) + "</a></div>" +
       QUESTIONS.map(function (item) {
         return '<section class="detail-section qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></section>";
       }).join("") +
-      tagHtml + fileHtml + ownerLink +
+      fileHtml + ownerLink +
       "</article>";
   }
 
@@ -1165,6 +1219,10 @@
     var me = currentUser().authorId;
     return state.records.filter(function (record) { return record.authorId === me; })
       .sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); });
+  }
+
+  function managedRecords() {
+    return ownRecords().filter(isClubActivityRecord);
   }
 
   function recordLinks(records, emptyText) {
@@ -1183,7 +1241,7 @@
     var label = phaseLabel(record);
     var map = {
       "작성 중": "writing",
-      "개인 기록 완료": "personal",
+      "나만 보기": "personal",
       "동아리 공유": "club",
       "학과 공개 검토 대기": "pending",
       "학과 공개 완료": "published",
@@ -1196,10 +1254,12 @@
   function phaseMatch(record, phase) {
     if (!phase) return true;
     var key = phaseKey(record);
-    if (phase === "private") return key === "writing" || key === "personal" || key === "held";
-    if (phase === "mineonly") return key === "personal" || key === "held";
-    if (phase === "share") return key === "club" || key === "pending" || key === "published" || key === "returned" || key === "stopped";
-    if (phase === "public") return key === "club" || key === "published";
+    if (phase === "writing") return key === "writing";
+    if (phase === "mineonly" || phase === "private") return key === "personal" || key === "held";
+    if (phase === "clubonly") return key === "club" && isActiveMember(currentUser().authorId, record.groupId);
+    if (phase === "public" || phase === "share") {
+      return record.visibility === "department" && (key === "pending" || key === "published" || key === "returned" || key === "stopped");
+    }
     return key === phase;
   }
 
@@ -1222,17 +1282,13 @@
   }
 
   function archiveContext(params) {
-    var rawTab = params.get("tab") || "mine";
-    var tab = rawTab === "saved" || rawTab === "questions" || rawTab === "answers" ? rawTab : "mine";
     var phase = params.get("phase") || "";
-    if (!phase && tab === "mine") {
-      if (rawTab === "private") phase = "private";
-      else if (rawTab === "pending") phase = "pending";
-      else if (rawTab === "public") phase = "public";
-      else if (rawTab === "returned") phase = "returned";
-    }
+    if (phase === "share") phase = "public";
+    if (phase === "private") phase = "mineonly";
+    var allowed = { "": true, writing: true, mineonly: true, clubonly: true, public: true };
+    if (!allowed[phase]) phase = "";
     return {
-      tab: tab,
+      tab: "mine",
       phase: phase,
       q: (params.get("q") || "").trim(),
       cat: params.get("cat") || "",
@@ -1271,57 +1327,53 @@
     return '<a class="btn btn-line" href="' + href + '">' + label + "</a>";
   }
 
+  // 상태별 색: 작성 중 회색 · 나만 보기 보라 · 동아리원만 초록 · 확인중 노랑 · 공개 파랑 · 수정 요청 주황 · 공개 중단 빨강
+  var PHASE_TONE = { writing: "gray", personal: "purple", held: "purple", club: "green", pending: "yellow", published: "blue", returned: "orange", stopped: "red" };
+  function phaseTone(record) { return PHASE_TONE[phaseKey(record)] || "gray"; }
+
+  function archiveBadge(record) {
+    var key = phaseKey(record);
+    var label = {
+      writing: "작성 중", personal: "나만 보기", held: "비공개 보관", club: "동아리원만",
+      published: "학과 공개", pending: "확인중", returned: "수정 요청", stopped: "공개 중단"
+    }[key] || "작성 중";
+    return '<p class="archive-badge">' + label + "</p>";
+  }
+
+  function archiveWhere(record) {
+    var club = recordGroupLabel(record) || "소속 미기록";
+    var year = String(record.year || "").trim();
+    return year ? club + " · " + year : club;
+  }
+
   function archiveActions(record) {
     var key = phaseKey(record);
     var id = esc(record.recordId);
-    var edit = actionLink(editHref(record), "수정하기");
-    var passport = actionLink("#/passport?id=" + id, key === "personal" ? "공개 설정" : "공개 관리");
-    var buttons = [];
-    if (key === "writing") {
-      buttons.push(actionLink(continueHref(record), "이어 작성하기"));
-    } else if (key === "personal") {
-      buttons.push(edit, passport);
-    } else if (key === "club" || key === "published") {
-      buttons.push(edit, passport);
-    } else if (key === "pending") {
-      buttons.push(actionLink("#/card/" + id, "검토 상태 확인"));
-      buttons.push('<button type="button" class="btn btn-line" data-withdraw="' + id + '">공개 요청 철회</button>');
-    } else if (key === "returned") {
-      buttons.push(actionLink("#/card/" + id, "검토 의견 확인"));
-      buttons.push(edit);
-    } else if (key === "stopped") {
-      buttons.push(actionLink("#/card/" + id, "공개 중단 사유 확인"));
-      buttons.push(edit);
-    } else {
-    }
-    if (key !== "held") {
-      if (hasPublicationHistory(record)) {
-        buttons.push('<button type="button" class="btn btn-line" data-archive-hold="' + id + '">비공개 보관</button>');
-      } else {
-        buttons.push('<button type="button" class="btn btn-line" data-archive-delete="' + id + '">삭제</button>');
-      }
-    }
-    if (!buttons.length) return "";
-    var primary = buttons.shift();
-    return primary + (buttons.length ? '<details class="record-manage"><summary>기록 관리</summary><div class="record-manage-actions">' + buttons.join("") + "</div></details>" : "");
+    var edit = '<a class="btn btn-blue archive-main" href="' + editHref(record) + '">수정하기</a>';
+    var primary = key === "writing"
+      ? '<a class="btn btn-blue archive-main" href="' + continueHref(record) + '">이어 작성하기</a>'
+      : (key === "pending" ? '<p class="archive-wait">확인중</p>' : edit);
+    var manage = [
+      actionLink("#/passport?id=" + id, "공개 관리"),
+      '<button type="button" class="btn btn-line" data-archive-delete="' + id + '">삭제하기</button>'
+    ];
+    return '<div class="archive-main-slot">' + primary + "</div>" +
+      '<details class="record-manage"><summary>기록 관리</summary><div class="record-manage-actions">' + manage.join("") + "</div></details>";
   }
 
   function archiveCard(record, params) {
-    var tags = Array.isArray(record.tags) ? record.tags.slice(0, 4) : [];
     var reason = String(record.reviewReason || record.reviewComment || "").trim();
     var key = phaseKey(record);
     var note = "";
     if ((key === "returned" || key === "stopped") && reason) {
       note = '<p class="review-note">' + (key === "stopped" ? "공개 중단 사유" : "검토 의견") + ": " + esc(reason) + "</p>";
     }
-    return '<article class="exp-card archive-card">' +
+    return '<article class="exp-card archive-card tone-' + phaseTone(record) + '">' +
       '<a class="exp-tab" href="' + archiveQuery(params, { tab: "mine", phase: "", cat: normCategory(record.category) }) + '">' + esc(categoryLabel(record)) + "</a>" +
+      archiveBadge(record) +
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title || "제목 미기록") + "</a>" +
-      '<p class="exp-meta">' + esc(record.recordId) + " · " + esc(record.year || "연도 미기록") + " · " + esc(recordGroupLabel(record) || "소모임 미기록") + "</p>" +
-      '<p class="exp-meta">' + esc(phaseLabel(record)) + " · 수정 " + esc(formatDate(record.updatedAt)) + "</p>" +
-      (tags.length ? '<ul class="tags">' + tags.map(function (tag) {
-        return '<li><a href="' + archiveQuery(params, { tab: "mine", phase: "", q: tag }) + '">#' + esc(tag) + "</a></li>";
-      }).join("") + "</ul>" : "") +
+      '<p class="archive-club">' + esc(archiveWhere(record)) + "</p>" +
+      '<p class="archive-date">수정 ' + esc(formatDate(record.updatedAt)) + "</p>" +
       note +
       '<div class="archive-actions">' + archiveActions(record) + "</div></article>";
   }
@@ -1333,15 +1385,11 @@
       return '<article class="exp-card archive-locked"><p>현재 열람할 수 없는 자료입니다.</p>' +
         '<div class="archive-actions"><button type="button" class="btn btn-line" data-bookmark="' + esc(item.recordId) + '">북마크 취소</button></div></article>';
     }
-    var tags = Array.isArray(record.tags) ? record.tags.slice(0, 4) : [];
     return '<article class="exp-card archive-card">' +
       '<a class="exp-tab" href="' + archiveQuery(params, { tab: "saved", cat: normCategory(record.category) }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title || "제목 미기록") + "</a>" +
-      '<p class="exp-meta">' + esc(record.recordId) + " · " + esc(record.year || "연도 미기록") + " · " + esc(recordGroupLabel(record) || "소모임 미기록") + "</p>" +
+      '<p class="exp-meta">' + esc(record.year || "연도 미기록") + " · " + esc(recordGroupLabel(record) || "소속 미기록") + "</p>" +
       '<p class="exp-meta">저장 ' + esc(formatDate(item.savedAt)) + "</p>" +
-      (tags.length ? '<ul class="tags">' + tags.map(function (tag) {
-        return "<li>#" + esc(tag) + "</li>";
-      }).join("") + "</ul>" : "") +
       '<div class="archive-actions">' +
       reactionHtml(record) + '<button type="button" class="btn btn-line" data-bookmark="' + esc(record.recordId) + '">북마크 취소</button></div></article>';
   }
@@ -1351,35 +1399,8 @@
       "<p>" + esc(text) + '</p><a class="btn btn-yellow" href="' + href + '">' + button + "</a></div>";
   }
 
-  function renderArchiveStats() {
-    var mine = ownRecords();
-    var saved = state.bookmarks.filter(function (item) { return item.authorId === currentUser().authorId; }).length;
-    var items = [
-      ["전체 기록", mine.length],
-      ["작성 중", mine.filter(function (record) { return phaseKey(record) === "writing"; }).length],
-      ["공개 기록", mine.filter(isOpenShare).length],
-      ["저장한 카드", saved]
-    ];
-    // V5: 숫자 카드 대신 탭 이름 옆에 개수를 붙인다.
-    var counts = { mine: mine.length, saved: saved };
-    document.querySelectorAll("#archive-tabs a").forEach(function (link) {
-      var tab = link.getAttribute("data-tab");
-      var base = link.getAttribute("data-label") || link.textContent.replace(/\s*\d+$/, "");
-      link.setAttribute("data-label", base);
-      link.innerHTML = esc(base) + (Object.prototype.hasOwnProperty.call(counts, tab) ? ' <span class="tab-count">' + counts[tab] + "</span>" : "");
-    });
-    void items;
-  }
-
   function renderArchive(params) {
     var ctx = archiveContext(params);
-    renderArchiveStats();
-    document.querySelectorAll("#archive-tabs a").forEach(function (link) {
-      var name = link.getAttribute("data-tab");
-      if (name === ctx.tab) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-      link.setAttribute("href", archiveQuery(params, { tab: name, phase: "" }));
-    });
 
     var note = document.getElementById("archive-note");
     if (archiveNotice) {
@@ -1395,7 +1416,6 @@
     var root = document.getElementById("archive-root");
     var catSelect = document.getElementById("archive-cat");
     var sortSelect = document.getElementById("archive-sort");
-    document.getElementById("archive-new").hidden = ctx.tab !== "mine" || !ownRecords().length;
     if (ctx.tab === "questions" || ctx.tab === "answers") {
       form.hidden = true;
       phaseBox.innerHTML = "";
@@ -1450,19 +1470,20 @@
     // V5: 상태는 네 가지로 묶는다. 공개 검토 대기·수정 요청·공개 중단은 각 기록의 상태 라벨로 보인다.
     var phases = [
       ["", "전체"],
-      ["writing", "작성 중"],
-      ["mineonly", "나만 보기"],
-      ["share", "공개"]
+      ["writing", "작성 중", "gray"],
+      ["mineonly", "나만 보기", "purple"],
+      ["clubonly", "동아리원만", "green"],
+      ["public", "공개", "blue"]
     ];
-    var mineAll = ownRecords();
+    var mineAll = managedRecords();
     phaseBox.innerHTML = phases.map(function (item) {
       var on = ctx.phase === item[0];
       var n = mineAll.filter(function (record) { return phaseMatch(record, item[0]); }).length;
       return '<a href="' + archiveQuery(params, { tab: "mine", phase: item[0] }) + '"' +
-        (on ? ' aria-current="page"' : "") + ">" + item[1] + ' <span class="tab-count">' + n + "</span></a>";
+        (item[2] ? ' class="tone-' + item[2] + '"' : "") + (on ? ' aria-current="page"' : "") + ">" + item[1] + ' <span class="tab-count">' + n + "</span></a>";
     }).join("");
 
-    var mine = ownRecords();
+    var mine = managedRecords();
     if (!mine.length) {
       form.hidden = true;
       root.innerHTML = emptyArchive("아직 남겨진 기록이 없어요.", "#/record", "첫 기록 시작하기", "assets/pip-rest.png");
@@ -1519,11 +1540,10 @@
   function deleteOwnRecord(id) {
     var record = findRecord(id);
     if (!record || record.authorId !== currentUser().authorId) return;
-    if (hasPublicationHistory(record)) {
-      holdRecord(id);
-      return;
-    }
-    if (!window.confirm("이 기록을 삭제할까요? 라이브러리와 내 기록에서 사라집니다.")) return;
+    var deleteAsk = hasPublicationHistory(record)
+      ? "공개되었거나 검토 이력이 있는 기록이에요. 삭제하면 완전히 사라지고, 다른 학우의 저장·도움이 됐어요도 함께 지워져요. 삭제할까요?"
+      : "이 기록을 삭제할까요? 라이브러리와 내 기록에서 사라집니다.";
+    if (!window.confirm(deleteAsk)) return;
     if (state.recordsMode !== "ok") {
       archiveNotice = "저장소를 사용할 수 없어 삭제하지 않았습니다.";
       render();
@@ -1586,7 +1606,7 @@
     if (!files.length) return "미기록";
     if (!owner) return "원본 파일은 작성자에게만 열려 있습니다.";
     return files.map(function (file) {
-      return esc(file.name) + (file.stored ? " · 이 브라우저에 보관됨" : " · 보관되지 않음");
+      return esc(file.name) + (file.stored ? " · 서버에 보관됨" : " · 보관되지 않음");
     }).join("<br>");
   }
 
@@ -1620,29 +1640,18 @@
 
   // V5: 미리보기에서 적지 않은 선택 항목은 빼고, 세 질문은 네모 라벨로 구분한다.
   // scope === "passport"(공개 요청 전 마지막 단계)는 원본까지 모두, 그 외에는 공개 카드 모양 그대로.
-  function previewBlocks(record, scope) {
-    function row(label, value) {
-      value = String(value || "").trim();
-      return value ? '<div class="preview-block"><h2>' + label + "</h2><p>" + esc(value) + "</p></div>" : "";
-    }
-    var full = scope === "passport";
-    var html = row("활동명", record.title) +
-      row("작성자", authorLabel(record)) +
-      row("활동 유형", record.category ? categoryLabel(record) : "") +
-      row("활동연도", record.year) +
-      row("활동 단체", recordGroupLabel(record) || "개인 활동");
-    if (full) html += row("활동 내용", record.originalContent);
-    html += QUESTIONS.map(function (item) {
-      return '<div class="preview-block qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></div>";
-    }).join("");
-    var tags = Array.isArray(record.tags) ? record.tags.filter(Boolean) : [];
-    if (tags.length) html += '<div class="preview-block preview-tags"><p class="tag-line">' + esc(tagLine(tags)) + "</p></div>";
-    if (full) {
-      html += row("자료 출처", record.source);
-      if (record.externalLink) html += '<div class="preview-block"><h2>관련 외부 링크</h2><p>' + externalLinkText(record, true) + "</p></div>";
-      if ((record.attachments || []).length) html += '<div class="preview-block"><h2>첨부자료</h2><p>' + attachmentText(record, true) + "</p></div>";
-    }
-    return html;
+  function previewBlocks(record) {
+    var bits = [
+      authorLabel(record),
+      record.category ? categoryLabel(record) : "",
+      record.year || "",
+      recordGroupLabel(record) || "소속 미기록"
+    ].filter(Boolean);
+    return '<div class="preview-top"><h2 class="preview-hero">' + esc(record.title || "제목 없음") + "</h2>" +
+      '<p class="preview-meta">' + esc(bits.join(" · ")) + "</p></div>" +
+      QUESTIONS.map(function (item) {
+        return '<section class="preview-qa"><h3>' + item[2] + "</h3><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></section>";
+      }).join("");
   }
 
   function previewFromFields(record, fields) {
@@ -1668,6 +1677,11 @@
     value = String(value || "").trim();
     return value ? infoRow(label, esc(value)) : "";
   }
+  function traceFact(label, value, title) {
+    value = String(value || "").trim();
+    if (!value) return "";
+    return '<div class="info-row' + (title ? " is-title" : "") + '"><strong>' + esc(label) + "</strong><p>" + esc(value) + "</p></div>";
+  }
   function formFieldsHtml(record) {
     var values = record.formFields || null;
     if (!values) return filledRow("활동 내용", record.originalContent);
@@ -1680,29 +1694,27 @@
     var id = params.get("id") || "";
     var record = findRecord(id);
     var user = currentUser();
-    if (!record || record.authorId !== user.authorId) {
-      root.innerHTML = '<div class="flow"><header class="flow-head"><p class="badge">P-TRACE</p><h1 class="script flow-title" lang="en">Beyond the record.</h1><p>정리할 내 기록을 고르세요.</p></header>' +
-        recordLinks(ownRecords(), "아직 올린 활동자료가 없습니다. 기록 방법에서 먼저 남길 수 있습니다.") + "</div>";
+    if (record && record.authorId === user.authorId && !isClubActivityRecord(record)) {
+      root.innerHTML = '<div class="flow"><header class="flow-head"><p class="badge">P-TRACE</p><h1 class="script flow-title" lang="en">Beyond the record.</h1><p>너울, WHY NOT, 행아웃 활동 기록만 이 화면에서 엽니다. 그 밖 기록은 삭제하지 않고 이 브라우저에 그대로 두었습니다.</p></header><p><a class="btn btn-line" href="#/archive">MY ARCHIVE</a></p></div>';
       return;
     }
-    var link = record.externalLink && /^https?:\/\//i.test(record.externalLink)
-      ? '<a href="' + esc(record.externalLink) + '" rel="noopener noreferrer">' + esc(record.externalLink) + "</a>"
-      : esc(fieldText(record.externalLink));
+    if (!record || record.authorId !== user.authorId) {
+      root.innerHTML = '<div class="flow"><header class="flow-head"><p class="badge">P-TRACE</p><h1 class="script flow-title" lang="en">Beyond the record.</h1><p>정리할 내 기록을 고르세요.</p></header>' +
+        recordLinks(managedRecords(), "아직 올린 활동자료가 없습니다. 기록 화면에서 동아리 인증 후 남길 수 있습니다.") + "</div>";
+      return;
+    }
     root.innerHTML =
       '<div class="flow">' +
       stepperHtml(2, record.recordId) +
       '<div class="flow-head-row"><div><p class="badge">P-TRACE</p><h1 class="script flow-title" lang="en">Beyond the record.</h1><p>기록 속에 담긴 나만의 경험을 발견해 보세요.</p></div>' +
       '<img class="flow-pip" src="assets/pip-stand.png" alt="기록을 살펴보는 PIP"></div>' +
       '<form id="trace-form" data-id="' + esc(record.recordId) + '" novalidate>' +
-      '<div class="trace-layout"><article class="flow-card"><h2>기존 활동 기록</h2>' +
-      // V5: 적지 않은 항목은 '미기록'으로 남기지 않고 아예 보여 주지 않는다.
-      filledRow("활동명", record.title) +
-      filledRow("활동 유형", record.category ? categoryLabel(record) : "") +
-      filledRow("활동연도", record.year) +
-      filledRow("활동 단체", recordGroupLabel(record)) +
-      formFieldsHtml(record) +
-      filledRow("자료 출처", record.source) +
-      (record.externalLink ? infoRow("관련 외부 링크", link) : "") +
+      '<div class="trace-layout"><article class="flow-card trace-facts"><h2>기존 활동 기록</h2>' +
+      traceFact("활동명", record.title, true) +
+      traceFact("활동유형", record.category ? categoryLabel(record) : "") +
+      traceFact("활동연도", record.year ? (String(record.year).indexOf("년") === -1 ? record.year + "년" : record.year) : "") +
+      traceFact("소속 동아리", recordGroupLabel(record)) +
+      (String(record.originalContent || "").trim() ? '<div class="info-row is-content"><strong>활동 내용</strong><p>' + esc(record.originalContent) + "</p></div>" : "") +
       traceFilesHtml(record) +
       '</article><div class="flow-card">' +
       "<h2>경험 돌아보기</h2><p>왼쪽 기록을 참고하여 세 질문에 모두 답해 주세요.</p>" +
@@ -1719,9 +1731,10 @@
       '<p id="trace-progress" class="muted" aria-live="polite"></p><p id="trace-status" role="status"></p>' +
       '<div class="trace-actions"><button type="button" class="btn btn-line" id="trace-back">← 이전 단계</button>' +
       '<div class="trace-actions-right"><button type="button" class="btn btn-line" id="trace-save">임시저장</button>' +
-      '<button type="button" class="btn btn-outline" id="trace-preview">미리보기</button>' +
+      '<button type="button" class="btn btn-line" id="trace-preview">미리보기</button>' +
       '<button type="button" class="btn btn-blue" id="trace-next">다음 단계로 <span aria-hidden="true">→</span></button></div></div></form></div>';
     syncTraceRequired(document.getElementById('trace-form'));
+    runTraceAi();
   }
 
   // V5: P-TRACE 왼쪽 기존 활동 기록에 첨부한 파일을 보여 주고 바로 열 수 있게 한다.
@@ -1735,59 +1748,165 @@
     }).join("<br>") + '<span class="field-hint" id="detail-file-status" role="status"></span>');
   }
 
-  // V5: AI 초안 채우기 — 지금은 화면만 있다(준비 중). 팀에서 실제 AI를 연결할 때는
-  // window.PINFINITE_AI_DRAFT 에 아래 형태의 함수를 넣으면 버튼이 켜진다.
-  //   입력: { recordId, title, category, year, group, content, formFields, attachments:[{name,type}] }
-  //   출력(Promise): { action, difficulty, lesson, followups: { action?, difficulty?, lesson? } }
-  // API 키는 브라우저 코드에 넣지 말고, 키를 보관한 서버(프록시)를 거쳐 호출해야 한다.
+  // AI 초안: 1단계에서 동의한 기록은 2단계에 들어오면 비어 있는 칸만 자동으로 채운다.
+  var traceAiJobs = {};
   function traceAiReady() { return typeof window.PINFINITE_AI_DRAFT === "function"; }
   function traceAiConsent(record) { return record.attachmentAiConsent === true || record.aiConsent === true; }
-  function traceAiHtml(record) {
-    var ready = traceAiReady();
-    var consent = traceAiConsent(record);
-    var note = !ready ? "AI 연결을 준비하고 있어요. 지금은 직접 작성해 주세요."
-      : (consent ? "빈 칸만 채우고, 이미 쓴 답은 바꾸지 않아요. 채워진 내용은 꼭 직접 확인하고 고쳐 주세요."
-        : "1단계에서 AI 처리에 동의한 기록만 사용할 수 있어요.");
-    return '<div class="ai-draft" id="trace-ai">' +
-      '<img src="assets/pip-carry.png" alt="" class="ai-draft-pip">' +
-      '<div class="ai-draft-text"><p class="ai-draft-title">AI로 초안 채우기' + (ready ? "" : ' <span class="soon-tag">준비 중</span>') + "</p>" +
-      "<p>왼쪽 기록과 첨부파일을 AI가 요약해 세 질문의 빈 칸을 채우고, 부족한 내용은 PIP이 한 번 더 물어봐요.</p>" +
-      '<p class="muted" id="trace-ai-note">' + note + "</p></div>" +
-      '<button type="button" class="btn btn-line" id="trace-ai-btn"' + (ready && consent ? "" : " disabled") + ">AI로 초안 채우기</button></div>";
+  function traceAiHtml() {
+    return '<div class="ai-draft" id="trace-ai"><p class="ai-note" id="trace-ai-note" role="status"></p><p class="field-hint" id="trace-ai-skipped" role="status" hidden></p></div>';
   }
+  // AI에 보낼 첨부파일: 최대 3개, 합계 12MB
+  var AI_MAX_FILES = 3;
+  var AI_MAX_BYTES = 12 * 1024 * 1024;
+  var AI_MIME = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    hwpx: "application/hwp+zip",
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp"
+  };
+  function aiMime(meta) {
+    var ext = String(meta.name || "").split(".").pop().toLowerCase();
+    return AI_MIME[ext] || meta.mime || "application/octet-stream";
+  }
+  function blobBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result).replace(/^data:[^,]*,/, "")); };
+      reader.onerror = function () { reject(reader.error); };
+      reader.readAsDataURL(blob);
+    });
+  }
+  function aiFilePlan(record) {
+    var plan = { send: [], over: [] };
+    if (!cloud.on) return plan;
+    var allowed = Array.isArray(record.attachmentAiFileIds) ? record.attachmentAiFileIds : [];
+    var total = 0;
+    storedFiles(record).forEach(function (meta) {
+      if (allowed.length && allowed.indexOf(meta.fileId) === -1) return;
+      var size = Number(meta.size) || 0;
+      if (plan.send.length >= AI_MAX_FILES || total + size > AI_MAX_BYTES) { plan.over.push(meta.name); return; }
+      total += size;
+      plan.send.push(meta);
+    });
+    return plan;
+  }
+  // 로그인한 학생의 권한으로 Storage에서 내려받아 base64로 바꾼다.
+  function aiLoadFiles(record, metas) {
+    var failed = [];
+    return Promise.all(metas.map(function (meta) {
+      var path = meta.path || (record.authorId + "/" + record.recordId + "/" + meta.fileId);
+      return cloud.client.storage.from("attachments").download(path).then(function (res) {
+        if (res.error || !res.data) throw res.error || new Error("no file");
+        return blobBase64(res.data);
+      }).then(function (data) {
+        return { name: meta.name, mimeType: aiMime(meta), data: data };
+      }).catch(function () { failed.push(meta.name); return null; });
+    })).then(function (list) {
+      return { files: list.filter(Boolean), failed: failed };
+    });
+  }
+
   function runTraceAi() {
     var form = document.getElementById("trace-form");
     var record = form ? findRecord(form.getAttribute("data-id")) : null;
     var note = document.getElementById("trace-ai-note");
-    var btn = document.getElementById("trace-ai-btn");
-    if (!record || !traceAiReady() || !traceAiConsent(record)) return;
-    btn.disabled = true;
-    note.textContent = "PIP이 기록을 읽고 있어요…";
+    if (!record || !note || !traceAiReady() || !traceAiConsent(record) || !canRecord()) return;
+    var empty = QUESTIONS.some(function (item) { return !form.elements[item[0]].value.trim(); });
+    if (!empty) return;
+    var id = record.recordId;
     var payload = {
-      recordId: record.recordId, title: record.title, category: categoryLabel(record), year: record.year,
-      group: recordGroupLabel(record) || "개인 활동", content: record.originalContent || "", formFields: record.formFields || null,
-      attachments: storedFiles(record).map(function (f) { return { name: f.name, type: f.type || "" }; })
+      title: record.title || "", category: categoryLabel(record), year: String(record.year || ""),
+      group: recordGroupLabel(record) || "", content: record.originalContent || "",
+      attachments: storedFiles(record).map(function (f) { return { name: f.name, type: f.mime || "" }; })
     };
-    Promise.resolve().then(function () { return window.PINFINITE_AI_DRAFT(payload); }).then(function (out) {
-      out = out || {};
+    var plan = aiFilePlan(record);
+    // 화면이 다시 그려져도 같은 내용으로 두 번 부르지 않는다.
+    var key = currentUser().authorId + "|" + id + "|" + JSON.stringify(payload) + "|" + plan.send.map(function (f) { return f.fileId; }).join();
+    if (!traceAiJobs[key]) {
+      traceAiJobs[key] = aiLoadFiles(record, plan.send).then(function (loaded) {
+        if (loaded.files.length) payload.files = loaded.files;
+        return window.PINFINITE_AI_DRAFT(payload).then(function (out) {
+          if (!out) throw new Error("empty draft");
+          return { out: out, failed: loaded.failed };
+        });
+      }).catch(function (err) { delete traceAiJobs[key]; throw err; });
+    }
+    note.textContent = plan.send.length ? "PIP이 첨부파일을 읽는 중이에요… (30초쯤 걸릴 수 있어요)" : "PIP이 정리하는 중이에요…";
+    function current() {
+      var now = document.getElementById("trace-form");
+      return now && now.getAttribute("data-id") === id ? now : null;
+    }
+    var failText = "AI 요약을 불러오지 못했어요. 직접 작성해 주세요.";
+    traceAiJobs[key].then(function (result) {
+      var now = current();
+      if (!now) return;
+      var out = result.out;
       var filled = 0;
+      var drafted = false;
       QUESTIONS.forEach(function (item) {
-        var box = form.elements[item[0]];
+        var box = now.elements[item[0]];
         var text = String(out[item[0]] || "").trim();
+        if (text) drafted = true;
         if (box && !box.value.trim() && text) { box.value = text; filled += 1; }
         var follow = document.getElementById("trace-follow-" + item[0]);
         var ask = out.followups && String(out.followups[item[0]] || "").trim();
         if (follow) { follow.hidden = !ask; follow.textContent = ask ? "PIP: " + ask : ""; }
       });
-      syncTraceRequired(form);
-      note.textContent = filled ? "빈 칸 " + filled + "개를 채웠어요. 내용을 확인하고 고쳐 주세요." : "채울 빈 칸이 없거나 AI가 답을 주지 않았어요.";
+      syncTraceRequired(now);
+      document.getElementById("trace-ai-note").textContent = !drafted ? failText : (filled ? "PIP이 빈 칸을 채웠어요. 내용을 확인하고 고쳐 주세요." : "");
+      if (!drafted) delete traceAiJobs[key];
+      var lines = [];
+      var skipped = Array.isArray(out.skipped) ? out.skipped.filter(Boolean) : [];
+      if (skipped.length) lines.push(skipped.join(", ") + " 파일은 형식 때문에 읽지 못했어요");
+      if (result.failed.length) lines.push(result.failed.join(", ") + " 파일은 내려받지 못해 읽지 못했어요");
+      if (plan.over.length) lines.push(plan.over.join(", ") + " 파일은 3개·12MB 제한 때문에 읽지 않았어요");
+      var small = document.getElementById("trace-ai-skipped");
+      small.hidden = !lines.length;
+      small.textContent = lines.join(" · ");
     }).catch(function () {
-      note.textContent = "AI 요약을 불러오지 못했어요. 직접 작성해 주세요.";
-    }).then(function () { btn.disabled = false; });
+      if (current()) document.getElementById("trace-ai-note").textContent = failText;
+    });
   }
 
   function infoRow(label, html) {
     return '<div class="info-row"><strong>' + label + "</strong><p>" + html + "</p></div>";
+  }
+
+  function passportFilesHtml(record) {
+    var files = Array.isArray(record.attachments) ? record.attachments : [];
+    if (!files.length) return '<p class="muted">첨부한 파일이 없습니다.</p>';
+    return files.map(function (file) {
+      return file.stored
+        ? '<button type="button" class="text-btn" data-download-file="' + esc(file.fileId) + '" data-record="' + esc(record.recordId) + '">' + esc(file.name) + " 열기</button>"
+        : esc(file.name);
+    }).join("<br>") + '<span class="field-hint" id="detail-file-status" role="status"></span>';
+  }
+
+  function passportSummaryHtml(record) {
+    var year = String(record.year || "").trim();
+    if (year && year.indexOf("년") === -1) year += "년";
+    var facts = [
+      authorLabel(record),
+      recordGroupLabel(record),
+      record.category ? categoryLabel(record) : "",
+      year
+    ].filter(Boolean);
+    var qa = QUESTIONS.map(function (item, index) {
+      var answer = answerText(record, item[0]);
+      if (!answer) return "";
+      return '<div class="sum-qa"><h3><span class="q-num">' + String(index + 1).padStart(2, "0") + "</span>" + esc(item[1]) + "</h3><p>" + esc(answer) + "</p></div>";
+    }).join("");
+    return '<section class="sum-block"><h2>기본 활동 정보</h2><p class="sum-title">' + esc(record.title || "제목 없음") + "</p>" +
+      '<p class="sum-meta">' + esc(facts.join(" · ")) + "</p></section>" +
+      (qa ? '<section class="sum-block"><h2>경험 정리</h2>' + qa + "</section>" : "") +
+      (record.entryMode === "direct" ? "" : '<details class="file-fold"><summary>첨부파일 &gt;</summary>' + passportFilesHtml(record) + "</details>");
+  }
+
+  function passportScopeNote(record, visibility) {
+    if (visibility === "club") return (recordGroupLabel(record) || "이 동아리") + " 소속 계정만 이 기록을 볼 수 있습니다.";
+    if (visibility === "department") return "관리자가 승인한 뒤 행정학과 구성원이 라이브러리에서 볼 수 있습니다.";
+    return "작성자만 이 기록을 볼 수 있습니다.";
   }
 
   function renderPassport(params) {
@@ -1795,9 +1914,13 @@
     var id = params.get("id") || "";
     var record = findRecord(id);
     var user = currentUser();
+    if (record && record.authorId === user.authorId && !isClubActivityRecord(record)) {
+      root.innerHTML = '<div class="flow"><header class="flow-head"><p class="badge">P-PASSPORT</p><h1 class="script flow-title" lang="en">Pass it forward.</h1><p>너울, WHY NOT, 행아웃 활동 기록만 이 화면에서 엽니다. 그 밖 기록은 삭제하지 않고 이 브라우저에 그대로 두었습니다.</p></header><p><a class="btn btn-line" href="#/archive">MY ARCHIVE</a></p></div>';
+      return;
+    }
     if (!record || record.authorId !== user.authorId) {
       root.innerHTML = '<div class="flow"><header class="flow-head"><p class="badge">P-PASSPORT</p><h1 class="script flow-title" lang="en">Pass it forward.</h1><p>공개 설정을 볼 내 기록을 고르세요.</p></header>' +
-        archiveRows(ownRecords(), "설정할 기록이 없습니다.") + "</div>";
+        archiveRows(managedRecords(), "설정할 기록이 없습니다.") + "</div>";
       return;
     }
     if (passportNotice && passportNotice.id === record.recordId) {
@@ -1808,38 +1931,37 @@
       };
       root.innerHTML = '<div class="flow">' + stepperHtml(3, record.recordId) +
         '<div class="flow-card success-sheet"><img src="assets/pip-handoff.png" alt="자료를 전달하는 PIP"><div><h2>' +
-        (doneCopy[passportNotice.kind] || doneCopy.private) + "</h2><p>" + esc(record.recordId) + " · " + esc(record.title) +
-        '</p><div class="hero-actions"><a class="btn btn-blue" href="#/archive?tab=mine">내 기록으로 이동</a>' +
+        (doneCopy[passportNotice.kind] || doneCopy.private) + "</h2><p>" + esc(record.title) +
+        '</p><div class="hero-actions"><a class="btn btn-blue" href="#/archive">내 기록으로 이동</a>' +
         '<a class="btn btn-line" href="#/library">라이브러리 둘러보기</a></div></div></div></div>';
       return;
     }
     var draft = record.passportDraft || null;
     var visibility = draft && draft.visibility ? draft.visibility : (record.visibility || "private");
-    if (visibility === "club" && record.visibility !== "club") visibility = "private";
     if (["private", "club", "department"].indexOf(visibility) === -1) visibility = "private";
+    if (visibility === "club" && !record.groupId) visibility = "private";
     var authorOn = draft ? draft.authorVerified === true : record.authorVerified === true;
     var shareOn = draft ? draft.shareConsent === true : record.shareConsent === true;
     var rightsOn = draft ? draft.rightsConfirmed === true : record.rightsConfirmed === true;
     var hasFiles = storedFiles(record).length > 0;
     var fileShareOn = draft ? draft.fileShareConsent === true : record.fileShareConsent === true;
-    var clubAllowed = !!(record.groupId && isActiveMember(user.authorId, record.groupId));
-    var clubNote = clubAllowed ? "" : (record.groupId ? " · 이 동아리 구성원만 선택할 수 있습니다" : " · 개인 활동 기록은 동아리에 공개할 수 없습니다");
+    var clubAllowed = !!record.groupId;
     var finalLabel = visibility === "club" ? "동아리 공유하기" : (visibility === "department" ? "공개 검토 요청하기" : "기록 완료하기");
     var ready = traceComplete(record) && authorOn && (visibility === "private" || (shareOn && rightsOn)) && (visibility !== "club" || clubAllowed);
     root.innerHTML = '<div class="flow">' + stepperHtml(3, record.recordId) +
       '<div class="flow-head-row"><div><p class="badge">P-PASSPORT</p><h1 class="script flow-title" lang="en">Pass it forward.</h1><p>나의 경험을 확인하고 공유 방법을 선택해 보세요.</p></div>' +
       '<img class="flow-pip" src="assets/pip-handoff.png" alt="자료를 전달하는 PIP"></div>' +
       '<form id="passport-form" data-id="' + esc(record.recordId) + '" data-scope="' + esc(visibility) + '" novalidate>' +
-      '<div class="trace-layout passport-layout"><article class="flow-card"><div class="card-tools"><p class="muted">' +
-      esc(record.recordId) + " · " + esc(phaseLabel(record)) + '</p><a class="btn btn-line" href="#/trace?id=' +
-      esc(record.recordId) + '">수정하기</a></div>' + previewBlocks(record, "passport") +
+      '<div class="trace-layout passport-layout"><article class="flow-card passport-summary"><div class="card-tools"><p class="muted">' +
+      esc(phaseLabel(record)) + '</p><a class="btn btn-line" href="#/trace?id=' +
+      esc(record.recordId) + '">수정하기</a></div>' + passportSummaryHtml(record) +
       '</article><aside class="flow-card"><h2>작성자 확인</h2><label class="check"><input type="checkbox" name="authorVerified"' +
       (authorOn ? " checked" : "") + '><span>경험카드 내용을 확인했습니다.</span></label><h2>공개 범위</h2><div class="choice-list">' +
       '<label><input type="radio" name="visibility" value="private"' + (visibility === "private" ? " checked" : "") + "><span>나만 보기</span></label>" +
-      // V5: 공개 범위는 '나만 보기 / 행정학과 전체' 두 가지. 이미 동아리에 공유된 기록만 그 선택지를 남긴다.
-      (record.visibility === "club" ? '<label><input type="radio" name="visibility" value="club"' + (visibility === "club" ? " checked" : "") + (clubAllowed ? "" : " disabled") +
-      "><span>우리 동아리" + clubNote + "</span></label>" : "") +
+      '<label><input type="radio" name="visibility" value="club"' + (visibility === "club" ? " checked" : "") + (clubAllowed ? "" : " disabled") +
+      "><span>해당 동아리원에게만 공개" + (clubAllowed ? ' <span class="club-only">(' + esc(clubShortLabel(record.groupId) || recordGroupLabel(record)) + "만)</span>" : " <small class=\"muted\">소속 동아리가 없습니다</small>") + "</span></label>" +
       '<label><input type="radio" name="visibility" value="department"' + (visibility === "department" ? " checked" : "") + "><span>행정학과 전체</span></label></div>" +
+      '<p class="field-hint" id="passport-scope-note">' + esc(passportScopeNote(record, visibility)) + "</p>" +
       '<div id="passport-consents"' + (visibility === "private" ? " hidden" : "") + ">" +
       '<label class="check"><input type="checkbox" name="shareConsent"' + (shareOn ? " checked" : "") + "><span>선택한 범위에 자료를 공유하는 것에 동의합니다.</span></label>" +
       '<label class="check"><input type="checkbox" name="rightsConfirmed"' + (rightsOn ? " checked" : "") + "><span>개인정보 및 저작권 문제를 확인했습니다.</span></label>" +
@@ -1857,7 +1979,7 @@
   }
 
   function canApprove(record) {
-    return !!record &&
+    return isClubActivityRecord(record) &&
       record.authorVerified === true &&
       record.shareConsent === true &&
       record.rightsConfirmed === true &&
@@ -1871,7 +1993,8 @@
 
   function returnedReviewRecords() {
     return state.records.filter(function (record) {
-      return record.status === "returned" &&
+      return isClubActivityRecord(record) &&
+        record.status === "returned" &&
         record.reviewAction !== "unpublish" &&
         record.visibility === "department" &&
         record.shareConsent === true &&
@@ -1881,13 +2004,14 @@
 
   function unpublishedRecords() {
     return state.records.filter(function (record) {
-      return record.reviewAction === "unpublish";
+      return isClubActivityRecord(record) && record.reviewAction === "unpublish";
     }).sort(byUpdated);
   }
 
   function clubSharedRecords() {
     return state.records.filter(function (record) {
-      return record.visibility === "club" &&
+      return isClubActivityRecord(record) &&
+        record.visibility === "club" &&
         record.status === "approved" &&
         record.shareConsent === true &&
         record.authorVerified === true;
@@ -1931,6 +2055,7 @@
   }
 
   function readStoredRecord(id) {
+    if (cloud.on) return cloud.snap[id] ? JSON.parse(cloud.snap[id]) : null;
     var got = safeGet(KEYS.records);
     if (!got.ok || got.value == null) return null;
     try {
@@ -1980,7 +2105,7 @@
     return items.map(function (record) {
       var when = tab === "pending" ? record.updatedAt : (record.reviewedAt || record.updatedAt);
       return "<tr><td>" + esc(record.recordId) + "</td><td>" + esc(fieldText(record.title)) + "</td><td>" +
-        esc(record.authorId) + "</td><td>" + esc(fieldText(record.category)) + "</td><td>" +
+        esc(authorLabel(record)) + "</td><td>" + esc(fieldText(record.category)) + "</td><td>" +
         esc(formatDate(when)) + "</td><td>" + esc(reviewStatusLabel(record)) + "</td><td>" +
         '<a class="btn btn-line" href="#/studio/review?id=' + esc(record.recordId) + '">검토하기</a></td></tr>';
     }).join("");
@@ -1994,29 +2119,34 @@
 
   function dashboardHtml() {
     var stats = [
-      ["학과 공개 경험카드", publicRecords().length],
-      ["공개 검토 대기", reviewQueue().length],
-      ["동아리 공유 경험카드", clubSharedRecords().length],
-      ["수정 요청 자료", returnedReviewRecords().length]
+      ["공개 검토 대기", reviewQueue().length, true],
+      ["수정 요청 자료", returnedReviewRecords().length, true],
+      ["학과 공개 경험카드", publicRecords().length, false],
+      ["동아리 공유 경험카드", clubSharedRecords().length, false]
     ];
     var cards = stats.map(function (item) {
-      return '<article class="stat-card"><h2>' + item[0] + "</h2><p>" + item[1] + "</p></article>";
+      return '<article class="stat-card' + (item[2] ? " is-priority" : "") + '"><h2>' + item[0] + "</h2><p>" + item[1] + "</p></article>";
     }).join("");
-    var recent = publicRecords().slice(0, 5);
+    var queue = reviewQueue();
+    var approveHtml = queue.length
+      ? queue.map(noticeCardHtml).join("")
+      : '<p class="empty">지금 승인할 경험카드가 없어요.</p>';
+    var recent = publicRecords();
     var recentHtml = recent.length
       ? '<ul class="studio-links">' + recent.map(function (record) {
-        return '<li><a href="#/studio/review?id=' + esc(record.recordId) + '"><strong>' + esc(record.recordId) +
-          "</strong> " + esc(record.title) + "</a><small>" + esc(record.authorId) + " · " +
-          esc(formatDate(record.reviewedAt || record.updatedAt)) + "</small></li>";
+        return '<li><a href="#/card/' + esc(record.recordId) + '"><strong>' + esc(record.title || "제목 없음") +
+          "</strong></a><small>" + esc(authorLabel(record)) + " · " +
+          esc(formatDate(record.reviewedAt || record.updatedAt)) + "</small>" +
+          '<button type="button" class="btn btn-line unpublish-btn" data-unpublish="' + esc(record.recordId) + '">공개 중단</button></li>';
       }).join("") + "</ul>"
-      : '<p class="empty">최근 공개된 경험카드가 없습니다.</p>';
+      : '<p class="empty">공개 중인 경험카드가 없습니다.</p>';
     return '<div class="studio-hello"><div><h1 class="script" lang="en">Good to see you.</h1>' +
-      "<p>오늘의 지식관리 업무를 확인해 보세요.</p>" +
-      '<p class="muted">교육용 가상 관리자 화면입니다. 실제 보안 접근통제가 아닙니다.</p></div>' +
+      "<p>오늘 먼저 처리할 검토를 확인해 보세요.</p>" +
+      '</div>' +
       '<img src="assets/pip-handoff.png" alt="서류를 전달하는 PIP"></div>' +
+      '<section class="approve-board"><h2>승인할 경험카드</h2>' + approveHtml + "</section>" +
       '<div class="stat-grid">' + cards + "</div>" +
-      "<section><h2>검토 대기 자료</h2>" + reviewTableHtml("pending", "") + "</section>" +
-      "<section><h2>최근 공개 자료</h2>" + recentHtml + "</section>";
+      "<section class=\"studio-section\"><h2>공개 중인 경험카드</h2>" + recentHtml + "</section>";
   }
 
   function reviewListHtml(params) {
@@ -2033,7 +2163,7 @@
         reviewBucket(item[0]).length + "</a>";
     }).join("");
     return "<header class=\"studio-block\"><h1>경험카드 검토</h1>" +
-      "<p>학과 전체 공개를 요청한 자료만 다룹니다. 개인 기록과 동아리 내부 공유는 이 목록에 넣지 않습니다.</p></header>" +
+      "<p>학과 전체 공개를 요청한 자료만 다룹니다. 나만 보기 기록과 동아리 내부 공유는 이 목록에 넣지 않습니다.</p></header>" +
       '<nav class="studio-tabs" aria-label="검토 상태">' + tabs + "</nav>" +
       '<label class="studio-search">활동명 또는 활동 유형<input id="review-q" type="search" autocomplete="off"></label>' +
       reviewTableHtml(tab, "");
@@ -2043,13 +2173,13 @@
     var record = findRecord(id);
     if (!record || !adminCanOpen(record)) {
       return '<a class="back-link" href="#/studio/review">← 검토 목록</a><article class="review-card"><h1>검토 대상이 아닙니다.</h1>' +
-        "<p>개인 기록과 동아리 내부 공유는 학과 공개 검토 화면에 열지 않습니다. 원본 파일과 비공개 링크도 보여 주지 않습니다.</p></article>";
+        "<p>나만 보기 기록과 동아리 내부 공유는 학과 공개 검토 화면에 열지 않습니다. 원본 파일과 비공개 링크도 보여 주지 않습니다.</p></article>";
     }
     var facts = [
       ["자료 번호", record.recordId],
       ["활동명", record.title],
-      ["계정", record.authorId], ["작성자 닉네임", authorLabel(record)],
-      ["활동 단체", recordGroupLabel(record) || "개인 활동"],
+      ["작성자 닉네임", authorLabel(record)],
+      ["활동 단체", recordGroupLabel(record) || "소속 미기록"],
       ["활동연도", record.year],
       ["활동 유형", categoryLabel(record)],
       ["어떤 활동", answerText(record, "action")],
@@ -2109,16 +2239,16 @@
     });
     var body = items.length
       ? items.map(function (item) {
-        var kind = item.targetType === "question" ? "질문" : item.targetType === "answer" ? "답변" : item.targetType === "knowledge" ? "지식자료" : item.targetType === "faq" ? "FAQ" : item.targetType === "member" ? "회원" : item.targetType === "club" ? "동아리" : "경험카드";
+        var kind = item.targetType === "question" ? "질문" : item.targetType === "answer" ? "답변" : item.targetType === "knowledge" ? "지식자료" : item.targetType === "faq" ? "이용 안내" : item.targetType === "member" ? "회원" : item.targetType === "club" ? "동아리" : "경험카드";
         var target = item.targetId || item.recordId || "";
-        return "<tr><td>" + esc(item.logId) + "</td><td>" + esc(item.adminId) + "</td><td>" + esc(kind) + "</td><td>" + esc(target) +
-          "</td><td>" + esc(item.action) + "</td><td>" + esc(item.beforeStatus) + "</td><td>" + esc(item.afterStatus) +
-          "</td><td>" + esc(fieldText(item.reason)) + "</td><td>" + esc(formatDate(item.createdAt)) + "</td></tr>";
+        var reason = String(item.reason || "").trim();
+        var change = [item.beforeStatus, item.afterStatus].filter(Boolean).join(" → ");
+        return '<article class="log-card"><div class="log-top"><span class="status-badge">' + esc(item.action || "처리") + "</span><strong>" + esc(kind) + "</strong></div>" +
+          (reason ? "<p>" + esc(reason) + "</p>" : "") +
+          '<p class="log-meta">' + esc([formatDate(item.createdAt), change].filter(Boolean).join(" · ")) + "</p></article>";
       }).join("")
-      : '<tr><td colspan="9">저장된 운영기록이 없습니다.</td></tr>';
-    return "<header class=\"studio-block\"><h1>운영기록</h1><p>경험카드 검토, Q&A 검토, 지식자료, FAQ, 회원과 동아리 처리 이력이 이 목록에 남습니다.</p></header>" +
-      '<div class="table-wrap"><table class="data-table"><thead><tr><th>기록</th><th>관리자</th><th>유형</th><th>자료</th><th>처리</th><th>이전</th><th>이후</th><th>사유</th><th>일시</th></tr></thead><tbody>' +
-      body + "</tbody></table></div>";
+      : '<p class="empty">저장된 운영기록이 없습니다.</p>';
+    return "<header class=\"studio-block\"><h1>운영기록</h1><p>경험카드 승인, 자료, 회원과 동아리 처리 이력이 이 목록에 남습니다.</p></header><div class=\"log-list\">" + body + "</div>";
   }
 
   function laterHtml(section) {
@@ -2138,7 +2268,7 @@
 
   function commitAdmin(recordId, action) {
     function fail(message) { return { ok: false, message: message }; }
-    if (!isAdmin()) return fail("가상 관리자만 처리할 수 있습니다.");
+    if (!isAdmin()) return fail("관리자만 처리할 수 있습니다.");
     if (state.recordsMode !== "ok" || state.logsMode !== "ok") return fail("저장소를 사용할 수 없어 처리하지 않았습니다.");
     var record = findRecord(recordId);
     if (!record) return fail("기록을 찾지 못했습니다.");
@@ -2224,6 +2354,102 @@
     };
   }
 
+  function pendingMemberCount() {
+    return state.members.filter(function (item) { return item && item.accountStatus === "dept_pending"; }).length;
+  }
+
+  function pendingClubCount() {
+    return state.requests.filter(function (item) { return item && item.status === "pending" && item.kind === "register"; }).length;
+  }
+
+  function noticeCardHtml(record) {
+    return '<article class="notice-card"><h3>' + esc(record.title || "제목 없음") + "</h3><p>" +
+      esc(recordGroupLabel(record) || "동아리") + " · " + esc(record.year || "") + " · " + esc(authorLabel(record)) + "</p>" +
+      "<p><strong>활동내역</strong><br>" + esc(fieldText(answerText(record, "action"))) + "</p>" +
+      "<p><strong>어려움</strong><br>" + esc(fieldText(record.difficulty)) + "</p>" +
+      "<p><strong>배운 점</strong><br>" + esc(fieldText(record.lesson)) + "</p>" +
+      '<div class="notice-actions"><button type="button" class="btn btn-blue" data-notice-action="approve" data-id="' + esc(record.recordId) + '">승인</button>' +
+      '<button type="button" class="btn btn-line" data-notice-action="return" data-id="' + esc(record.recordId) + '">반려</button></div></article>';
+  }
+
+  function renderStudioAlert() {}
+
+  function unpublishRecord(recordId) {
+    if (!isAdmin() || state.recordsMode !== "ok" || state.logsMode !== "ok") return;
+    var record = findRecord(recordId);
+    if (!record || !isLibraryVisible(record)) return;
+    var reason = window.prompt("‘" + (record.title || "제목 없음") + "’ 공개를 중단할게요.\n작성자에게 보여 줄 사유를 적어 주세요.");
+    if (reason === null) return;
+    reason = reason.trim().slice(0, 1000);
+    if (!reason) { window.alert("공개 중단 사유를 입력해 주세요."); return; }
+    var now = new Date().toISOString();
+    var before = record.status;
+    record.reviewedBy = currentUser().authorId;
+    record.reviewedAt = now;
+    record.reviewComment = reason;
+    record.reviewReason = reason;
+    record.reviewAction = "unpublish";
+    record.status = "returned";
+    record.fileShareConsent = false;
+    record.updatedAt = now;
+    persistRecords();
+    state.logs.push({
+      logId: nextLogId(), adminId: currentUser().authorId, recordId: record.recordId,
+      action: "공개 중단", beforeStatus: before, afterStatus: record.status, reason: reason, createdAt: now
+    });
+    persistLogs();
+    studioNotice = "공개를 중단했어요. 라이브러리에서 빠졌어요.";
+    render();
+  }
+
+  function commitNoticeReview(recordId, action) {
+    if (!isAdmin() || state.recordsMode !== "ok" || state.logsMode !== "ok") return;
+    var record = findRecord(recordId);
+    if (!record || !canApprove(record)) return;
+    if (action !== "approve" && action !== "return") return;
+    var now = new Date().toISOString();
+    var before = record.status;
+    var snap = cloneRecord(record);
+    var comment = action === "return" ? "알림에서 반려했습니다." : "";
+    record.reviewedBy = currentUser().authorId;
+    record.reviewedAt = now;
+    record.reviewComment = comment;
+    record.updatedAt = now;
+    if (action === "approve") {
+      record.visibility = "department";
+      record.status = "approved";
+      record.reviewAction = "approve";
+      record.reviewReason = "";
+    } else {
+      record.fileShareConsent = false;
+      record.status = "returned";
+      record.reviewAction = "return";
+      record.reviewReason = comment;
+    }
+    if (!persistRecords()) {
+      restoreRecord(record, snap);
+      return;
+    }
+    state.logs.push({
+      logId: nextLogId(),
+      adminId: currentUser().authorId,
+      recordId: record.recordId,
+      action: action === "approve" ? "공개 승인" : "수정 요청",
+      beforeStatus: before,
+      afterStatus: record.status,
+      reason: comment,
+      createdAt: now
+    });
+    if (!persistLogs()) {
+      state.logs.pop();
+      restoreRecord(record, snap);
+      persistRecords();
+      return;
+    }
+    studioNotice = action === "approve" ? "경험카드를 승인했습니다." : "경험카드를 반려했습니다.";
+    render();
+  }
+
   function renderStudio() {
     var admin = isAdmin();
     document.getElementById("studio-denied").hidden = admin;
@@ -2235,14 +2461,18 @@
     }
     var route = parseRoute();
     var section = route.section || "home";
+    if (section === "review" || section === "qa" || section === "faq") {
+      location.hash = "#/studio";
+      return;
+    }
     document.querySelectorAll("#studio-side a").forEach(function (link) {
-      var group = ["members", "clubs"].indexOf(section) !== -1 ? "home" : ["qa", "faq"].indexOf(section) !== -1 ? "knowledge" : section;
-      if (link.getAttribute("data-studio") === group) link.setAttribute("aria-current", "page");
+      if (link.getAttribute("data-studio") === section) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
-    document.getElementById("studio-side").classList.remove("is-open");
-    document.getElementById("studio-nav-toggle").setAttribute("aria-expanded", "false");
-    document.getElementById("studio-alert").textContent = "알림 " + reviewQueue().length;
+    var side = document.getElementById("studio-side");
+    var sideBtn = document.getElementById("studio-nav-toggle");
+    if (side) side.classList.remove("is-open");
+    if (sideBtn) sideBtn.setAttribute("aria-expanded", "false");
     var note = "";
     if (studioNotice) {
       note = '<p class="studio-notice" role="status">' + esc(studioNotice) + "</p>";
@@ -2250,43 +2480,20 @@
     }
     var body = laterHtml(section);
     if (section === "home") body = dashboardHtml();
-    else if (section === "review") body = route.params.get("id") ? reviewDetailHtml(route.params.get("id")) : reviewListHtml(route.params);
     else if (section === "qa") body = route.params.get("id") ? qaAdminDetail(route.params.get("id")) : qaAdminList(route.params);
     else if (section === "knowledge") body = knowledgeStudioHtml(route);
     else if (section === "faq") body = faqStudioHtml(route);
     else if (section === "logs") body = logsHtml();
     else if (section === "members") body = membersAdminHtml(route.params);
     else if (section === "clubs") body = clubsAdminHtml(route.params);
-    var subnav = "";
-    var groups = [[ ["home", "#/studio", "운영 현황"], ["members", "#/studio/members", "회원관리"], ["clubs", "#/studio/clubs", "동아리 관리"] ], [ ["knowledge", "#/studio/knowledge", "지식자료"], ["qa", "#/studio/qa", "질문·답변"], ["faq", "#/studio/faq", "이용 안내"] ]];
-    groups.forEach(function (items) {
-      if (items.some(function (item) { return item[0] === section; })) subnav = '<nav class="studio-tabs studio-subnav" aria-label="세부 관리 메뉴">' + items.map(function (item) { return '<a href="' + item[1] + '"' + (item[0] === section ? ' aria-current="page"' : '') + '>' + item[2] + '</a>'; }).join("") + '</nav>';
-    });
-    main.innerHTML = subnav + note + body;
+    main.innerHTML = note + body;
     syncQaConditional(document.getElementById("knowledge-form"));
     syncKnowledgeForm();
   }
 
   function showOnceForm() {
-    document.getElementById("once-form").hidden = false;
-    document.getElementById("once-success").hidden = true;
-  }
-
-  function showOnceSuccess(record, options) {
-    options = options || {};
-    document.getElementById("once-form").hidden = true;
-    var box = document.getElementById("once-success");
-    box.hidden = false;
-    var heading = document.getElementById("once-success-title");
-    heading.textContent = options.updated ? "기록을 갱신했습니다." : "소중한 경험 하나 확보!";
-    var failed = (options.files || []).filter(function (file) { return !file.stored; });
-    var detail = record.recordId + " · " + record.title + (options.updated ? " 기록을 같은 번호로 저장했어요." : " 기록을 비공개 초안으로 저장했어요.");
-    if (options.reset) detail += " 내용이 바뀌어 비공개 초안으로 되돌렸습니다.";
-    if (failed.length) detail += " 보관하지 못한 파일: " + failed.map(function (file) { return file.name; }).join(", ") + ".";
-    else detail += " 지금은 나만 볼 수 있어요. 다른 사람에게 보여줄지는 마지막 단계에서 정하고, AI 요약을 쓸지는 그와 상관없이 따로 정해요.";
-    document.getElementById("once-success-detail").textContent = detail;
-    document.getElementById("once-to-trace").setAttribute("href", "#/trace?id=" + record.recordId);
-    heading.focus();
+    var form = document.getElementById("once-form");
+    if (form) form.hidden = false;
   }
 
   function renderOnceFiles(record) {
@@ -2297,7 +2504,7 @@
     }) : [];
     var pending = form && form.elements.files ? Array.prototype.slice.call(form.elements.files.files || []) : [];
     var html = kept.map(function (item) {
-      var status = item.stored ? "이 브라우저에 보관됨" : ("보관되지 않음" + (item.note ? " · " + item.note : ""));
+      var status = item.stored ? "서버에 보관됨" : ("보관되지 않음" + (item.note ? " · " + item.note : ""));
       return "<li><span>" + esc(item.name) + '</span> <span class="muted">' + esc(status) + "</span>" +
         (item.stored ? ' <button type="button" class="text-btn" data-open-file="' + esc(item.fileId) + '">열기</button>' : "") +
         ' <button type="button" class="text-btn" data-drop-file="' + esc(item.fileId) + '">빼기</button></li>';
@@ -2318,16 +2525,16 @@
     if (norm === "기타" && raw !== "기타") return "기타 · " + raw;
     return norm;
   }
-  // V5: P∞INFINITE 양식 항목. 준비·마무리·결과 내용만 선택, 나머지는 필수.
+  // V5: P∞INFINITE 양식 항목. 준비·마무리·결과 내용만 선택, 계기·목적과 진행은 필수.
+  // 시행착오(어려웠던 점·이렇게 하세요·이건 피하세요)는 경험 정리의 어려움·배운 점과 겹쳐 양식에서 뺐다.
   var TEMPLATE_KEYS = [
     ["purpose", "계기·목적", true], ["prepare", "준비", false], ["progress", "진행", true],
-    ["wrapup", "마무리", false], ["result", "결과 내용", false],
-    ["trouble", "어려웠던 점", true], ["recommend", "이렇게 하세요", true], ["avoid", "이건 피하세요", true]
+    ["wrapup", "마무리", false], ["result", "결과 내용", false]
   ];
-  // 이전 버전 양식에만 있던 항목(활동 일시·참여 인원·자료 저장 위치)은 저장된 값이 있으면 화면에 보여 준다.
+  // 이전 버전 양식에만 있던 항목은 저장된 값이 있으면 화면에 보여 준다.
   var TEMPLATE_DISPLAY_KEYS = [["date", "활동 일시"], ["people", "참여 인원"]].concat(
     TEMPLATE_KEYS.map(function (item) { return [item[0], item[1]]; }),
-    [["location", "자료 저장 위치"]]
+    [["trouble", "어려웠던 점"], ["recommend", "노하우"], ["avoid", "주의할 점"], ["location", "자료 저장 위치"]]
   );
   // V5: 기록 유형(개인/동아리)에 따라 예시 문장을 다르게 보여 준다.
   var ONCE_EXAMPLES = {
@@ -2353,9 +2560,8 @@
     var mode = route.params.get("mode");
     return mode === "direct" || mode === "template" ? mode : "material";
   }
-  function onceScope(route, record) {
-    if (record) return record.groupId ? "club" : "personal";
-    return route.params.get("scope") === "club" ? "club" : "personal";
+  function onceScope() {
+    return "club";
   }
   function readTemplateFields() {
     var out = {};
@@ -2387,17 +2593,40 @@
     var club = findClub(choice);
     return club ? {groupId:choice,groupName:club.name} : null;
   }
+  function yearRangeText() { return "2000~" + new Date().getFullYear() + " 사이로 입력해 주세요"; }
+  function yearOk(value) {
+    return /^\d{4}$/.test(value) && Number(value) >= 2000 && Number(value) <= new Date().getFullYear();
+  }
+  // 네 자리를 다 쓰거나 칸을 벗어났을 때 범위를 알려 준다.
+  function syncYearHint(input, done) {
+    var bad = input.value !== "" && (done || input.value.length >= 4) && !yearOk(input.value);
+    var hint = document.getElementById("once-year-hint");
+    input.classList.toggle("is-invalid", bad);
+    if (hint) { hint.textContent = yearRangeText(); hint.classList.toggle("is-error", bad); }
+  }
   function syncOnceChoices(form) {
     document.getElementById("once-other-category-wrap").hidden = form.elements.category.value !== "기타";
     var group = onceGroup(form,findRecord(parseRoute().params.get("id") || ""));
-    form.elements.groupName.value = group ? (group.groupName || "개인 활동") : "";
+    form.elements.groupName.value = group ? (group.groupName || "") : "";
   }
   function syncOnceAI(record) {
     var form = document.getElementById("once-form");
     var kept = (record && record.attachments || []).some(function(f) {return f.stored && onceRemoved.indexOf(f.fileId) === -1;});
     var pending = Array.from(form.elements.files.files || []).some(function(f){return f.size <= FILE_LIMIT;});
-    document.getElementById("once-ai-wrap").hidden = !(kept || pending);
+    var fileAi = document.getElementById("once-ai-wrap");
+    if (fileAi) fileAi.hidden = true;
     if (!(kept || pending)) form.elements.aiConsent.checked = false;
+  }
+  function selectedContentMode(form) {
+    var picked = form && form.querySelector('input[name="contentMode"]:checked');
+    return picked ? picked.value : "";
+  }
+  function applyContentPanels(form) {
+    var mode = selectedContentMode(form);
+    var write = document.getElementById("once-write-panel");
+    var file = document.getElementById("once-file-panel");
+    if (write) write.hidden = mode !== "write";
+    if (file) file.hidden = mode !== "file";
   }
   function renderOnce() {
     updateUserUi();
@@ -2406,23 +2635,31 @@
     var mode = onceMode(route);
     var record = id ? findRecord(id) : null;
     var owner = !!(record && record.authorId === currentUser().authorId);
-    document.getElementById("once-stepper").innerHTML = stepperHtml(1, owner ? id : "");
-    if (onceSavedId && findRecord(onceSavedId)) {
-      showOnceSuccess(findRecord(onceSavedId));
+    if (!id && !readClubAuth()) {
+      location.hash = "#/record";
       return;
     }
+    document.getElementById("once-stepper").innerHTML = stepperHtml(1, owner ? id : "");
     var alertBox = document.getElementById("once-alert");
     var form = document.getElementById("once-form");
     if (id && !owner) {
       form.hidden = true;
-      document.getElementById("once-success").hidden = true;
       alertBox.hidden = false;
-      alertBox.textContent = "이 활동 기록은 현재 가상 사용자가 수정할 수 없습니다.";
+      alertBox.textContent = "이 활동 기록은 현재 계정으로는 수정할 수 없습니다.";
+      return;
+    }
+    if (id && owner && record && !isClubActivityRecord(record)) {
+      form.hidden = true;
+      alertBox.hidden = false;
+      alertBox.textContent = "너울, WHY NOT, 행아웃 활동 기록만 작성 화면에서 엽니다. 그 밖 기록은 삭제하지 않고 이 브라우저에 그대로 두었습니다.";
       return;
     }
     showOnceForm();
     alertBox.hidden = true;
     alertBox.textContent = "";
+    var saveNote = document.getElementById("once-status");
+    if (saveNote) saveNote.textContent = onceNotice;
+    onceNotice = "";
     var submit = document.getElementById("once-submit");
     var hint = document.getElementById("once-hint");
     var lead = document.getElementById("once-lead");
@@ -2431,43 +2668,28 @@
     onceRouteKey = key;
     onceRemoved = [];
     form.reset();
-    var scope = onceScope(route, owner ? record : null);
-    var templateBox = document.getElementById("activity-template");
-    templateBox.hidden = mode !== "template";
-    document.getElementById("once-content-wrap").hidden = mode === "template";
-    fillTemplateFields(owner ? record.formFields : null);
-    // V5: '추가 정보 입력' 접기 영역은 쓰지 않는다. 방식마다 필요한 칸만 닉네임 칸 뒤로 꺼내 놓는다.
-    //  - 직접 작성하기: 관련 외부 링크(선택), 검색 태그(선택)
-    //  - 기존 활동자료 활용하기: 관련 파일(필수), 자료 유형(선택), 자료 출처(필수), 검색 태그(선택)
-    //  - 양식 활용하기: P∞INFINITE 양식 칸만
-    var extra = document.getElementById("once-extra");
-    var extraGrid = extra.querySelector(".form-grid");
-    var anchor = document.getElementById("once-direct-anchor");
-    var fileHomeBox = document.getElementById("once-file-home");
-    var fileSlot = document.getElementById("once-file-slot");
-    ["once-doctype-field", "once-source-field", "once-link-field", "once-tags-field"].forEach(function (fid) {
-      var el = document.getElementById(fid);
-      extraGrid.insertBefore(el, fileHomeBox);
-      el.classList.add("span-2");
-    });
-    fileHomeBox.appendChild(document.getElementById("once-file-field"));
-    var place = mode === "direct" ? [["once-link-field", false], ["once-tags-field", true]]
-      : mode === "material" ? [["once-file-slot", true], ["once-doctype-field", false], ["once-source-field", false], ["once-tags-field", true]]
-      : [];
-    if (mode === "material") fileSlot.appendChild(document.getElementById("once-file-field"));
-    place.forEach(function (item) {
-      var el = document.getElementById(item[0]);
-      anchor.parentNode.insertBefore(el, anchor);
-      el.classList.toggle("span-2", item[1]);
-    });
-    if (mode !== "material") anchor.parentNode.insertBefore(fileSlot, anchor.nextSibling);
-    extra.open = false;
-    extra.hidden = true;
-    // V5: 직접 작성하기·양식 활용하기는 작성한 내용에 대한 AI 활용 동의를 따로 받는다(첨부파일 동의는 자료 활용하기에 있음).
+    var auth = readClubAuth();
+    var scope = !id || (owner && record.groupId) || (auth && auth.clubId) ? "club" : onceScope(route, owner ? record : null);
+    if (scope !== "club") {
+      location.hash = "#/record";
+      return;
+    }
+    document.getElementById("activity-template").hidden = true;
+    document.getElementById("once-content-wrap").hidden = false;
+    document.getElementById("once-extra").hidden = true;
+    var filePanel = document.getElementById("once-file-panel");
+    var fileField = document.getElementById("once-file-field");
+    if (fileField && filePanel && fileField.parentNode !== filePanel) filePanel.appendChild(fileField);
     var textAi = document.getElementById("once-text-ai-wrap");
-    textAi.hidden = mode === "material";
-    extra.parentNode.insertBefore(textAi, extra); // 맨 아래(저장 버튼 바로 위)에 둔다.
-    form.elements.contentAiConsent.checked = !!(owner && record.aiConsent === true);
+    textAi.hidden = false;
+    var extra = document.getElementById("once-extra");
+    if (textAi && extra && textAi.nextSibling !== extra) extra.parentNode.insertBefore(textAi, extra);
+    form.elements.contentAiConsent.checked = !!(owner && (record.aiConsent === true || record.attachmentAiConsent === true));
+    var contentPick = owner && record.entryMode === "material" ? "file" : (owner ? "write" : "");
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="contentMode"]'), function (el) {
+      el.checked = el.value === contentPick;
+    });
+    applyContentPanels(form);
     var examples = ONCE_EXAMPLES[scope] || ONCE_EXAMPLES.personal;
     form.elements.title.placeholder = examples.title;
     form.elements.originalContent.placeholder = examples.content;
@@ -2477,7 +2699,6 @@
       contentReq.textContent = mode === "material" ? "선택" : "필수";
     }
     form.elements.year.placeholder = "ex. " + new Date().getFullYear();
-    form.elements.materialAuthor.value = owner ? materialAuthorLabel(record) : (currentUser().displayName || currentUser().authorId);
     var me = currentUser().authorId;
     var groups = [];
     if (scope === "club") {
@@ -2488,18 +2709,19 @@
       if (owner && record.groupId && !groups.some(function (g) { return g.id === record.groupId; })) groups.push({ id: record.groupId, name: recordGroupLabel(record) || record.groupId });
       if (owner) groups.forEach(function (g) { if (g.id === record.groupId) g.disabled = false; });
     } else {
-      groups.push({ id: "personal", name: "개인 활동" });
+      location.hash = "#/record";
+      return;
     }
     form.elements.groupChoice.innerHTML = groups.map(function (g) {
       return '<option value="' + esc(g.id) + '"' + (g.disabled ? " disabled" : "") + ">" + esc(g.name) + (g.disabled ? " (가입 승인 필요)" : "") + "</option>";
     }).join("");
-    document.getElementById("once-group-wrap").hidden = scope !== "club";
+    document.getElementById("once-group-wrap").hidden = true;
     if (scope === "club") {
-      var wanted = owner ? record.groupId : (route.params.get("club") || "");
+      var wanted = owner ? record.groupId : ((auth && auth.clubId) || route.params.get("club") || "");
       var firstOpen = groups.filter(function (g) { return !g.disabled; })[0];
       form.elements.groupChoice.value = groups.some(function (g) { return g.id === wanted && !g.disabled; }) ? wanted : (firstOpen ? firstOpen.id : "");
     } else {
-      form.elements.groupChoice.value = "personal";
+      form.elements.groupChoice.value = "";
     }
     var cats = (scope === "club" ? CLUB_CATEGORIES : PERSONAL_CATEGORIES).slice();
     if (owner && record.category && cats.indexOf(record.category) === -1) cats.push(record.category);
@@ -2530,7 +2752,7 @@
       form.elements.tags.value = (record.tags || []).join(", ");
       form.elements.aiConsent.checked = record.attachmentAiConsent === true && (record.attachments || []).filter(function(f){return f.stored;}).every(function(f){return (record.attachmentAiFileIds || []).indexOf(f.fileId)!==-1;});
       lead.textContent = "저장된 활동 정보를 고칩니다. 저장해도 같은 기록 번호가 유지됩니다.";
-      submit.textContent = "수정하고 경험 정리로";
+      submit.textContent = "다음 단계로";
       hint.textContent = "";
     } else if (mode === "template") {
       form.elements.documentType.value = "P∞INFINITE 양식";
@@ -2545,63 +2767,80 @@
       hint.textContent = "";
     }
     hint.hidden = !hint.textContent;
-    if (!owner) submit.textContent = "비공개 초안으로 저장";
+    if (!owner) submit.textContent = "다음 단계로";
     syncOnceChoices(form);
+    syncYearHint(form.elements.year, true);
     renderOnceFiles(owner ? record : null);
   }
 
-  function saveOnce(form) {
+  function finishOnceSave(record, intent, note) {
+    var submit = document.getElementById("once-submit");
+    var draftBtn = document.getElementById("once-draft");
+    if (submit) submit.disabled = false;
+    if (draftBtn) draftBtn.disabled = false;
+    var alertBox = document.getElementById("once-alert");
+    if (alertBox) alertBox.hidden = true;
+    if (intent === "next") {
+      onceNotice = "";
+      location.hash = "#/trace?id=" + encodeURIComponent(record.recordId);
+      return;
+    }
+    onceNotice = note || "임시저장했습니다. 이 화면에서 이어서 작성할 수 있습니다.";
+    var nextHash = "#/once?id=" + encodeURIComponent(record.recordId) + "&mode=direct";
+    if (location.hash !== nextHash) location.hash = nextHash;
+    else render();
+  }
+
+  function saveOnce(form, intent) {
+    intent = intent === "draft" ? "draft" : "next";
     var alertBox = document.getElementById("once-alert");
     var submit = document.getElementById("once-submit");
+    var draftBtn = document.getElementById("once-draft");
+    function unlockOnce() {
+      if (submit) submit.disabled = false;
+      if (draftBtn) draftBtn.disabled = false;
+    }
     if (!canRecord()) return;
     clearInvalid(form);
-    var mode = onceMode(parseRoute());
+    var contentMode = selectedContentMode(form);
     var title = form.elements.title.value.trim();
-    var formFields = mode === "template" ? readTemplateFields() : null;
-    var content = mode === "template" ? templateText(formFields) : form.elements.originalContent.value.trim();
+    var content = contentMode === "write" ? form.elements.originalContent.value.trim() : "";
     var year = form.elements.year.value.trim();
-    var link = form.elements.externalLink.value.trim();
     var messages = [];
-    var materialAuthor = form.elements.materialAuthor.value.trim();
     var existingForAuthors = findRecord(parseRoute().params.get("id") || "");
     var coAuthors = existingForAuthors && Array.isArray(existingForAuthors.coAuthors) ? existingForAuthors.coAuthors.slice() : [];
-    var selectedGroup = onceGroup(form, existingForAuthors);
+    var auth = readClubAuth();
+    if (!existingForAuthors && !auth) {
+      messages.push("동아리 인증 후 기록을 저장할 수 있습니다.");
+    }
+    var selectedGroup = existingForAuthors && existingForAuthors.groupId
+      ? { groupId: existingForAuthors.groupId, groupName: existingForAuthors.groupName || clubShortLabel(existingForAuthors.groupId) }
+      : null;
+    if (!selectedGroup && auth) {
+      var club = findClub(auth.clubId);
+      selectedGroup = club ? { groupId: club.clubId, groupName: club.name } : { groupId: auth.clubId, groupName: clubShortLabel(auth.clubId) };
+    }
+    var materialAuthor = existingForAuthors ? materialAuthorLabel(existingForAuthors) : (currentUser().displayName || currentUser().authorId);
     if (!title) {
       messages.push("활동명을 입력해 주세요.");
       form.elements.title.classList.add("is-invalid");
     }
-    if (mode === "template") {
-      TEMPLATE_KEYS.forEach(function (item) {
-        if (item[2] && !formFields[item[0]]) {
-          messages.push(item[1] + "을(를) 입력해 주세요.");
-          var el = document.querySelector('#activity-template [data-form-key="' + item[0] + '"]');
-          if (el) el.classList.add("is-invalid");
-        }
-      });
-    } else if (!content && mode !== "material") {
+    var keptFiles = existingForAuthors && Array.isArray(existingForAuthors.attachments) ? existingForAuthors.attachments.filter(function (item) {
+      return onceRemoved.indexOf(item.fileId) === -1;
+    }) : [];
+    var pickedFiles = contentMode === "file" && form.elements.files && form.elements.files.files ? form.elements.files.files.length : 0;
+    if (!contentMode) {
+      messages.push("활동 내용은 직접 작성하기 또는 파일 첨부하기 중 하나를 선택해 주세요.");
+    } else if (contentMode === "write" && !content) {
       messages.push("활동 내용을 입력해 주세요.");
       form.elements.originalContent.classList.add("is-invalid");
-    }
-    if (mode === "material") {
-      // V5: 기존 활동자료 활용하기는 관련 파일과 자료 출처가 필수, 활동 내용은 선택.
-      var existingFiles = existingForAuthors && Array.isArray(existingForAuthors.attachments) ? existingForAuthors.attachments.filter(function (item) {
-        return onceRemoved.indexOf(item.fileId) === -1;
-      }) : [];
-      var pickedFiles = form.elements.files && form.elements.files.files ? form.elements.files.files.length : 0;
-      if (!existingFiles.length && !pickedFiles) {
-        messages.push("관련 파일을 첨부해 주세요.");
-        form.elements.files.classList.add("is-invalid");
-      }
-      if (!form.elements.source.value.trim()) {
-        messages.push("자료 출처를 입력해 주세요.");
-        form.elements.source.classList.add("is-invalid");
-      }
+    } else if (contentMode === "file" && !keptFiles.length && !pickedFiles) {
+      messages.push("활동 내용으로 사용할 파일을 첨부해 주세요.");
+      if (form.elements.files) form.elements.files.classList.add("is-invalid");
     }
     if (content.length > 4000) messages.push("활동 내용은 4000자 이내로 작성해 주세요.");
-    if (!selectedGroup || (form.elements.groupChoice.value !== "personal" && !selectedGroup.groupId)) {
-      messages.push("활동 단체를 선택해 주세요.");
-      form.elements.groupChoice.classList.add("is-invalid");
-    }
+    if (!existingForAuthors && (!selectedGroup || !selectedGroup.groupId)) messages.push("인증한 소속 동아리가 없습니다. 기록 화면에서 다시 인증해 주세요.");
+    if (existingForAuthors && !isClubActivityRecord(existingForAuthors)) messages.push("너울, WHY NOT, 행아웃 활동 기록만 수정할 수 있습니다. 저장된 내용은 삭제하지 않았습니다.");
     if (!form.elements.category.value) {
       messages.push("활동 유형을 선택해 주세요.");
       form.elements.category.classList.add("is-invalid");
@@ -2610,25 +2849,12 @@
       messages.push("기타 활동 유형을 입력해 주세요.");
       form.elements.otherCategory.classList.add("is-invalid");
     }
-    if (!materialAuthor) {
-      messages.push("작성자 닉네임을 입력해 주세요.");
-      form.elements.materialAuthor.classList.add("is-invalid");
-    }
     if (!year) {
       messages.push("활동연도를 입력해 주세요.");
       form.elements.year.classList.add("is-invalid");
-    } else if (!/^[1-9]\d{3}$/.test(year)) {
-      messages.push("활동연도를 네 자리 숫자로 입력해 주세요.");
+    } else if (!yearOk(year)) {
+      messages.push(yearRangeText() + ".");
       form.elements.year.classList.add("is-invalid");
-    }
-    if (link && !/^https?:\/\//i.test(link)) {
-      messages.push("관련 외부 링크는 http 또는 https로 시작해 주세요.");
-      form.elements.externalLink.classList.add("is-invalid");
-    }
-    var routeNow = parseRoute();
-    var existingNow = findRecord(routeNow.params.get("id") || "");
-    if (!existingNow && routeNow.params.get("scope") === "club" && (!selectedGroup || !selectedGroup.groupId)) {
-      messages.push("가입이 승인된 동아리만 동아리 활동 기록으로 저장할 수 있습니다.");
     }
     if (messages.length) {
       alertBox.hidden = false;
@@ -2642,7 +2868,7 @@
       alertBox.hidden = false;
       alertBox.textContent = state.recordsMode === "corrupt"
         ? "기존 저장 기록을 읽지 못해 새 기록을 덮어쓰지 않았습니다."
-        : "이 브라우저에는 기록이 저장되지 않았습니다.";
+        : "서버에 기록을 저장하지 못했습니다.";
       return;
     }
     var route = parseRoute();
@@ -2653,17 +2879,27 @@
       return;
     }
     submit.disabled = true;
+    if (draftBtn) draftBtn.disabled = true;
     var recordId = existing ? existing.recordId : nextRecordId();
-    var files = Array.prototype.slice.call(form.elements.files.files || []);
+    if (contentMode === "write" && existing && Array.isArray(existing.attachments)) {
+      existing.attachments.forEach(function (file) {
+        if (file && file.fileId && onceRemoved.indexOf(file.fileId) === -1) onceRemoved.push(file.fileId);
+      });
+    }
+    var files = contentMode === "file" ? Array.prototype.slice.call((form.elements.files && form.elements.files.files) || []) : [];
     Promise.all(files.map(function (file) { return storeAttachment(recordId, file); })).then(function (added) {
       var group = selectedGroup;
-      var tags = form.elements.tags.value.split(",").map(function (tag) { return tag.trim(); }).filter(Boolean);
+      var tags = existing ? (existing.tags || []).slice() : [];
+      var source = existing ? (existing.source || "") : "";
+      var externalLink = existing ? (existing.externalLink || "") : "";
       var now = new Date().toISOString();
-      var kept = existing && Array.isArray(existing.attachments) ? existing.attachments.filter(function (item) {
-        return onceRemoved.indexOf(item.fileId) === -1;
-      }) : [];
-      var attachmentAiConsent = form.elements.aiConsent.checked && kept.concat(added).some(function(f){return f.stored;});
-      var attachmentAiFileIds = attachmentAiConsent ? kept.concat(added).filter(function(f){return f.stored;}).map(function(f){return f.fileId;}) : [];
+      var kept = contentMode === "file" ? keptFiles : [];
+      var aiOn = form.elements.contentAiConsent.checked === true;
+      var attachments = contentMode === "file" ? kept.concat(added) : [];
+      var attachmentAiConsent = contentMode === "file" && aiOn && attachments.some(function (file) { return file.stored; });
+      var attachmentAiFileIds = attachmentAiConsent ? attachments.filter(function (file) { return file.stored; }).map(function (file) { return file.fileId; }) : [];
+      var docType = contentMode === "file" ? "활동보고서" : "직접 작성";
+      var entryMode = contentMode === "file" ? "material" : "direct";
       var prior = existing ? cloneRecord(existing) : null;
       function cleanupNewFiles(){added.filter(function(f){return f.stored;}).forEach(function(f){deleteStoredFile(recordId,f.fileId);});}
       function cleanupRemovedFiles(){onceRemoved.forEach(function(fileId){deleteStoredFile(recordId,fileId);});}
@@ -2673,24 +2909,23 @@
           materialAuthor: materialAuthor, coAuthors: coAuthors, otherCategory: form.elements.category.value === "기타" ? form.elements.otherCategory.value.trim() : "",
           year: year,
           category: form.elements.category.value,
-          documentType: form.elements.documentType.value,
+          documentType: docType,
           originalContent: content,
-          source: form.elements.source.value.trim(),
-          externalLink: link,
+          source: source,
+          externalLink: externalLink,
           groupName: group.groupName,
           groupId: group.groupId,
           tags: tags,
-          attachments: kept.concat(added)
+          attachments: attachments,
+          entryMode: entryMode
         };
-        if (mode === "template") next.formFields = formFields;
-        var changed = ["title", "year", "category", "documentType", "originalContent", "source", "externalLink", "groupName", "groupId", "materialAuthor", "otherCategory"].some(function (key) {
+        var changed = ["title", "year", "category", "documentType", "originalContent", "source", "externalLink", "groupName", "groupId", "materialAuthor", "otherCategory", "entryMode"].some(function (key) {
           return String(key === "materialAuthor" ? materialAuthorLabel(existing) : existing[key] || "") !== String(next[key] || "");
         }) || JSON.stringify(existing.tags || []) !== JSON.stringify(tags) || JSON.stringify((existing.attachments || []).map(function (item) { return item.fileId; })) !== JSON.stringify(next.attachments.map(function (item) { return item.fileId; }));
-        changed = changed || (mode === "template" && JSON.stringify(existing.formFields || {}) !== JSON.stringify(formFields));
         var wasPublic = publicationActive(existing);
         Object.keys(next).forEach(function (key) { existing[key] = next[key]; });
         existing.attachmentAiConsent = !!attachmentAiConsent; existing.attachmentAiFileIds = attachmentAiFileIds;
-        if (mode !== "material") existing.aiConsent = form.elements.contentAiConsent.checked === true;
+        existing.aiConsent = aiOn;
         existing.updatedAt = now;
         var reset = false;
         if (changed && wasPublic) {
@@ -2700,14 +2935,19 @@
         if (!persistRecords()) {
           restoreRecord(existing, prior); cleanupNewFiles();
           alertBox.hidden = false;
-          alertBox.textContent = "이 브라우저에는 기록이 저장되지 않았습니다.";
-          submit.disabled = false;
+          alertBox.textContent = "서버에 기록을 저장하지 못했습니다.";
+          unlockOnce();
           return;
         }
         cleanupRemovedFiles();
         onceRemoved = [];
         onceSavedId = existing.recordId;
-        showOnceSuccess(existing, { updated: true, reset: reset, files: added });
+        var keptNote = "임시저장했습니다. 이 화면에서 이어서 작성할 수 있습니다.";
+        if (reset) keptNote += " 내용이 바뀌어 공개 상태는 비공개 초안으로 되돌아갔습니다.";
+        var failedExisting = added.filter(function (file) { return !file.stored; });
+        if (failedExisting.length) keptNote += " 보관하지 못한 파일: " + failedExisting.map(function (file) { return file.name; }).join(", ") + ".";
+        finishOnceSave(existing, intent, keptNote);
+        return;
       } else {
         var created = {
           recordId: recordId,
@@ -2718,15 +2958,14 @@
           title: title,
           year: year,
           category: form.elements.category.value,
-          documentType: form.elements.documentType.value,
+          documentType: docType,
           originalContent: content,
-          source: form.elements.source.value.trim(),
-          externalLink: link,
+          source: source,
+          externalLink: externalLink,
           tags: tags,
-          attachments: added,
-          entryMode: mode,
-          formFields: formFields || undefined,
-          aiConsent: mode !== "material" && form.elements.contentAiConsent.checked === true, attachmentAiConsent: !!attachmentAiConsent, attachmentAiFileIds: attachmentAiFileIds,
+          attachments: attachments,
+          entryMode: entryMode,
+          aiConsent: aiOn, attachmentAiConsent: !!attachmentAiConsent, attachmentAiFileIds: attachmentAiFileIds,
           situation: "",
           difficulty: "",
           action: "",
@@ -2742,18 +2981,18 @@
         if (!persistRecords()) {
           state.records.pop(); cleanupNewFiles();
           alertBox.hidden = false;
-          alertBox.textContent = "이 브라우저에는 기록이 저장되지 않았습니다. 새로고침하면 입력 내용이 사라집니다.";
-          submit.disabled = false;
+          alertBox.textContent = "서버에 기록을 저장하지 못했습니다. 새로고침하면 입력 내용이 사라집니다.";
+          unlockOnce();
           return;
         }
         onceSavedId = created.recordId;
-        showOnceSuccess(created, { updated: false, reset: false, files: added });
+        var createdNote = "임시저장했습니다. 이 화면에서 이어서 작성할 수 있습니다.";
+        var failedNew = added.filter(function (file) { return !file.stored; });
+        if (failedNew.length) createdNote += " 보관하지 못한 파일: " + failedNew.map(function (file) { return file.name; }).join(", ") + ".";
+        finishOnceSave(created, intent, createdNote);
       }
-      alertBox.hidden = true;
-      form.reset();
-      submit.disabled = false;
     }).catch(function () {
-      submit.disabled = false;
+      unlockOnce();
       alertBox.hidden = false;
       alertBox.textContent = "파일을 확인하는 중 문제가 생겨 저장하지 않았습니다.";
     });
@@ -2793,7 +3032,7 @@
     });
     if (!changed) {
       if (state.recordsMode !== "ok") {
-        status.textContent = "이 브라우저에는 기록이 저장되지 않았습니다.";
+        status.textContent = "서버에 기록을 저장하지 못했습니다.";
         return false;
       }
       status.textContent = "임시저장했습니다.";
@@ -2802,7 +3041,7 @@
     if (state.recordsMode !== "ok") {
       status.textContent = state.recordsMode === "corrupt"
         ? "기존 저장 기록을 읽지 못해 덮어쓰지 않았습니다."
-        : "이 브라우저에는 기록이 저장되지 않았습니다.";
+        : "서버에 기록을 저장하지 못했습니다.";
       return false;
     }
     var snap = cloneRecord(record);
@@ -2816,7 +3055,7 @@
     }
     if (!persistRecords()) {
       restoreRecord(record, snap);
-      status.textContent = "이 브라우저에는 기록이 저장되지 않았습니다.";
+      status.textContent = "서버에 기록을 저장하지 못했습니다.";
       return false;
     }
     status.textContent = reset
@@ -2827,19 +3066,18 @@
 
   var openCardId = "";
   function cardModalHtml(record) {
-    var tags = Array.isArray(record.tags) ? record.tags.filter(Boolean) : [];
-    return '<div class="modal-card-head"><p class="exp-meta">' + esc(record.recordId) + " · " + esc(recordGroupLabel(record) || "개인 활동") + " · " +
+    return '<div class="modal-card-head"><p class="exp-meta">' + esc(recordGroupLabel(record) || "소속 미기록") + " · " +
       esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p>" + cardActionsHtml(record, true) + "</div>" +
       '<p class="meta-row"><span class="chip blue">' + esc(categoryLabel(record)) + "</span></p>" +
       QUESTIONS.map(function (item) {
         return '<section class="detail-section qa-block"><h3 class="qa-label">' + item[2] + "</h3><p>" + esc(fieldText(answerText(record, item[0]))) + "</p></section>";
-      }).join("") +
-      (tags.length ? '<p class="tag-line">' + esc(tagLine(tags)) + "</p>" : "");
+      }).join("");
   }
   function openCardModal(id) {
     var record = findRecord(id);
     if (!record || !canView(record, currentUser())) return;
     openCardId = id;
+    document.querySelector("#card-modal .modal-card").classList.remove("is-wide");
     document.getElementById("card-modal-title").textContent = record.title;
     document.getElementById("card-modal-body").innerHTML = cardModalHtml(record);
     document.getElementById("card-modal").hidden = false;
@@ -2853,6 +3091,7 @@
     if (!form) return;
     var record = findRecord(form.getAttribute("data-id"));
     if (!record) return;
+    document.querySelector("#card-modal .modal-card").classList.add("is-wide");
     document.getElementById("card-modal-body").innerHTML = previewFromFields(record, traceFields(form));
     document.getElementById("card-modal").hidden = false;
     document.getElementById("card-modal-close").focus();
@@ -2860,7 +3099,11 @@
 
   function closePreview() {
     var modal = document.getElementById("card-modal");
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      var wide = modal.querySelector(".modal-card");
+      if (wide) wide.classList.remove("is-wide");
+    }
     openCardId = "";
   }
 
@@ -2888,6 +3131,9 @@
     var button = document.getElementById("passport-final");
     if (!button) return;
     button.textContent = visibility === "club" ? "동아리 공유하기" : (visibility === "department" ? "공개 검토 요청하기" : "기록 완료하기");
+    var scopeNote = document.getElementById("passport-scope-note");
+    var scopeRecord = findRecord(form.getAttribute("data-id") || "");
+    if (scopeNote && scopeRecord) scopeNote.textContent = passportScopeNote(scopeRecord, visibility);
     var clubInput = form.querySelector('input[value="club"]');
     var clubOk = visibility !== "club" || (clubInput && !clubInput.disabled);
     var verified = form.elements.authorVerified.checked === true;
@@ -2907,7 +3153,7 @@
     if (state.recordsMode !== "ok") {
       status.textContent = state.recordsMode === "corrupt"
         ? "기존 저장 기록을 읽지 못해 덮어쓰지 않았습니다."
-        : "이 브라우저에는 기록이 저장되지 않았습니다.";
+        : "서버에 기록을 저장하지 못했습니다.";
       return false;
     }
     var visibility = passportChoice(form);
@@ -2922,8 +3168,8 @@
         status.textContent = "경험카드 내용을 확인해 주세요.";
         return false;
       }
-      if (visibility === "club" && (!isActiveMember(currentUser().authorId, record.groupId) || (clubInput && clubInput.disabled))) {
-        status.textContent = "가입이 승인된 이 동아리의 구성원만 동아리에 공유할 수 있습니다.";
+      if (visibility === "club" && (!record.groupId || (clubInput && clubInput.disabled))) {
+        status.textContent = "소속 동아리가 있는 기록만 동아리원에게 공개할 수 있습니다.";
         return false;
       }
       if (visibility !== "private" && (!share || !rights)) {
@@ -2965,7 +3211,7 @@
     record.updatedAt = new Date().toISOString();
     if (!persistRecords()) {
       restoreRecord(record, snap);
-      status.textContent = "이 브라우저에는 기록이 저장되지 않았습니다.";
+      status.textContent = "서버에 기록을 저장하지 못했습니다.";
       return false;
     }
     if (!finalSave) {
@@ -3020,9 +3266,9 @@
     }
   }
 
-  var QA_CATEGORIES = ["학과 생활", "학과 행정", "동아리 운영", "공모전", "진로 및 취업", "수업 및 학습", "기타"];
+  var QA_CATEGORIES = ["공모전", "대외활동", "학과 주최 및 연계 활동", "기타"];
   var qaUi = { notice: "", editAnswer: "", editComment: "", busy: false };
-  var askUi = { activeId: "", sideOpen: false, notice: "", draft: "", unsaved: null, justSent: false };
+  var askUi = { activeId: "", sideOpen: false, notice: "", draft: "", unsaved: null, justSent: false, focusMessageId: "" };
 
   function persistNamed(mode, key, items) {
     if (state[mode] !== "ok") return false;
@@ -3609,9 +3855,9 @@
       }
       removed.forEach(function (fileId) { deleteQaFile(questionId, fileId); });
       qaUi.busy = false;
-      if (nextStatus === "draft") archiveNotice = "임시저장했습니다. 질문 목록에는 나오지 않습니다.";
+      if (nextStatus === "draft") qaUi.notice = "임시저장했습니다. 질문 목록에는 나오지 않습니다.";
       else qaUi.notice = "질문을 등록했습니다.";
-      location.hash = nextStatus === "draft" ? "#/archive?tab=questions" : "#/qa/q/" + questionId;
+      location.hash = nextStatus === "draft" ? "#/qa" : "#/qa/q/" + questionId;
     }).catch(function () {
       qaUi.busy = false;
       qaAlert("qa-alert", "파일을 확인하는 중 문제가 생겨 저장하지 않았습니다.");
@@ -3871,7 +4117,7 @@
       });
     }
     qaUi.notice = stop ? "게시를 중단했습니다." : "질문을 삭제했습니다.";
-    location.hash = "#/archive?tab=questions";
+    location.hash = "#/qa";
   }
 
   function removeAnswer(id) {
@@ -4050,7 +4296,7 @@
       if (status) status.textContent = message;
       return;
     }
-    if (!isAdmin()) return fail("가상 관리자만 처리할 수 있습니다.");
+    if (!isAdmin()) return fail("관리자만 처리할 수 있습니다.");
     if (state.logsMode !== "ok" || state.questionsMode !== "ok" || state.answersMode !== "ok") return fail("저장소를 사용할 수 없어 처리하지 않았습니다.");
     if (action === "stop-question") {
       var question = findQuestion(id);
@@ -4174,16 +4420,16 @@
 
   function seedFaqs() {
     var rows = [
-      ["서비스 이용", "P∞INFINITE는 어떤 서비스인가요?", "행정학과 학생의 활동 기록을 경험카드로 남기고, 공개가 승인된 카드를 라이브러리에서 보며, 질문과 답변을 나누는 교육용 프로토타입입니다. 자료는 이 브라우저에만 저장됩니다.", "서비스,기록"],
+      ["서비스 이용", "P∞INFINITE는 어떤 서비스인가요?", "행정학과 학생의 활동 기록을 경험카드로 남기고, 공개가 승인된 카드를 라이브러리에서 보며, 질문과 답변을 나누는 교육용 서비스입니다. 기록은 서버에 저장됩니다.", "서비스,기록"],
       ["기록 및 경험카드", "경험카드는 어떻게 작성하나요?", "RECORD에서 P-ONCE로 활동명과 내용을 저장합니다. 이어서 P-TRACE에서 상황, 어려움, 행동, 교훈을 적고 P-PASSPORT에서 공개 범위를 정합니다.", "작성,P-ONCE"],
       ["기록 및 경험카드", "P-ONCE와 P-TRACE는 무엇인가요?", "P-ONCE는 활동 자료를 등록하는 단계입니다. P-TRACE는 그 경험을 네 가지 질문으로 정리하는 단계입니다.", "P-ONCE,P-TRACE"],
-      ["공개 및 개인정보", "P-PASSPORT에서는 무엇을 하나요?", "작성자 확인과 공개 범위를 정합니다. 나만 보기, 우리 동아리, 행정학과 전체를 고를 수 있습니다. 학과 전체는 가상 관리자의 승인 뒤에 라이브러리에 나타납니다.", "공개"],
+      ["공개 및 개인정보", "P-PASSPORT에서는 무엇을 하나요?", "작성자 확인과 공개 범위를 정합니다. 나만 보기, 우리 동아리, 행정학과 전체를 고를 수 있습니다. 학과 전체는 관리자의 승인 뒤에 라이브러리에 나타납니다.", "공개"],
       ["공개 및 개인정보", "기록을 다른 학생에게 공개하지 않아도 되나요?", "네. 새 기록은 비공개 초안이고, 나만 보기로 둘 수 있습니다.", "비공개"],
-      ["공개 및 개인정보", "학과 공개를 요청하면 바로 공개되나요?", "아니요. 작성자 확인과 공개 동의, 개인정보·저작권 확인이 된 요청만 검토 대기가 됩니다. 가상 관리자가 승인한 카드만 라이브러리에 나타납니다.", "검토"],
-      ["공개 및 개인정보", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "네. MY ARCHIVE에서 공개 철회를 누르면 바로 비공개가 됩니다.", "철회"],
+      ["공개 및 개인정보", "학과 공개를 요청하면 바로 공개되나요?", "아니요. 작성자 확인과 공개 동의, 개인정보·저작권 확인이 된 요청만 검토 대기가 됩니다. 관리자가 승인한 카드만 라이브러리에 나타납니다.", "검토"],
+      ["공개 및 개인정보", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "네. MY ARCHIVE의 기록 관리 → 공개 관리에서 ‘나만 보기’로 바꾸면 비공개가 됩니다.", "철회"],
       ["공개 및 개인정보", "첨부파일도 자동으로 공개되나요?", "아니요. 경험카드의 원본 파일은 자동으로 공개되지 않습니다. Q&A 첨부파일도 작성자가 따로 공개에 동의해야 다른 사람에게 보입니다.", "파일"],
-      ["라이브러리", "다른 학생의 경험카드를 저장할 수 있나요?", "열람할 수 있는 카드는 MY ARCHIVE의 저장한 카드에 담을 수 있습니다. 나중에 볼 수 없게 된 카드는 제목 없이 안내만 남습니다.", "북마크"],
-      ["MY ARCHIVE", "작성 중인 기록은 어디에서 확인하나요?", "MY ARCHIVE의 내 기록에서 작성 중 상태를 확인하고 이어 작성할 수 있습니다.", "작성 중"],
+      ["라이브러리", "다른 학생의 경험카드를 저장할 수 있나요?", "열람할 수 있는 카드에는 저장 표시를 남길 수 있습니다. 기록 관리는 MY ARCHIVE의 동아리 활동 기록에서 합니다.", "북마크"],
+      ["MY ARCHIVE", "작성 중인 기록은 어디에서 확인하나요?", "MY ARCHIVE의 작성 중 필터에서 확인하고 이어 작성할 수 있습니다.", "작성 중"],
       ["Q&A", "Q&A 답변 채택과 관리자 검토는 어떻게 다른가요?", "채택은 질문 작성자가 도움이 된 답변을 고른 것입니다. 관리자 검토는 지식자료 후보인지 확인한 것입니다. 채택만으로 검증된 지식이나 공식 안내가 되지 않습니다.", "채택,검토"],
       ["Q&A", "지식자료 활용 동의는 필수인가요?", "아니요. 동의하지 않아도 질문과 답변을 등록할 수 있습니다. 관리자가 그 내용을 지식자료로 쓰려면 작성자의 별도 동의가 필요합니다.", "동의"]
     ];
@@ -4244,7 +4490,7 @@
     if (!canUseService(user)) return { cards: [], knowledge: [], faqs: [] };
     return {
       cards: state.records.filter(function (record) {
-        if (!record || record.held === true) return false;
+        if (!isClubActivityRecord(record) || record.held === true) return false;
         if (record.authorVerified !== true || record.shareConsent !== true || record.status !== "approved") return false;
         if (record.visibility === "department") return true;
         if (record.visibility === "club") return isActiveMember(user.authorId, record.groupId);
@@ -4412,7 +4658,7 @@
 
   function askHref(type, id) {
     if(type==="template")return libraryQuery(new URLSearchParams(),{q:ACTIVITY_TEMPLATE.title});
-    if (type === "faq") return "#/faq?id=" + encodeURIComponent(id);
+    if (type === "faq") return "";
     if (type === "card") return "#/card/" + encodeURIComponent(id);
     if (type === "knowledge") return "#/knowledge/" + encodeURIComponent(id);
     return "#/ask";
@@ -4427,8 +4673,9 @@
 
   function askSourceBlock(entry) {
     var item = entry.item;
-    var link = "<a class=\"btn btn-line\" href=\"" + askHref(entry.type, entry.id) + "\">원본 자료 보기</a>";
-    if(entry.type==="template")return '<section class="ask-source"><p class="kicker">LIBRARY · 공통 양식</p><h3>동아리 활동 기록지</h3><p>인수인계에 활용할 수 있는 활동 기록 양식입니다. 별도의 관리자 인수인계서는 아닙니다.</p><ul class="plain-list"><li>활동 개요 및 배경</li><li>진행 과정 및 결과</li><li>시행착오 및 다음 기수에게</li><li>작성자 확인 및 공개 구분</li></ul><div class="template-actions">'+templateDownloadHtml()+link+(canRecord()?'<a class="btn btn-line" href="#/once?mode=direct&scope=personal&category=handover&template=LF01">웹에서 작성</a>':'')+'</div><p class="field-hint">등록된 양식을 안내하는 키워드 검색 결과이며 외부 AI를 사용하지 않았습니다.</p></section>';
+    var sourceHref = askHref(entry.type, entry.id);
+    var link = sourceHref ? "<a class=\"btn btn-line\" href=\"" + sourceHref + "\">원본 자료 보기</a>" : "";
+    if(entry.type==="template")return '<section class="ask-source"><p class="kicker">LIBRARY · 공통 양식</p><h3>동아리 활동 기록지</h3><p>인수인계에 활용할 수 있는 활동 기록 양식입니다. 별도의 관리자 인수인계서는 아닙니다.</p><ul class="plain-list"><li>활동 개요 및 배경</li><li>진행 과정 및 결과</li><li>시행착오 및 다음 기수에게</li><li>작성자 확인 및 공개 구분</li></ul><div class="template-actions">'+templateDownloadHtml()+link+(canRecord()?'<a class="btn btn-line" href="#/record">웹에서 작성</a>':'')+'</div><p class="field-hint">등록된 양식을 안내하는 키워드 검색 결과이며 외부 AI를 사용하지 않았습니다.</p></section>';
     if (entry.type === "faq") {
       return "<section class=\"ask-source\"><p class=\"kicker\">FAQ</p><h3>" + esc(item.question) + "</h3><p class=\"ask-copy\">" + esc(item.answer) + "</p>" + link + "</section>";
     }
@@ -4451,9 +4698,8 @@
   }
 
   function askAnswerHtml(question, result, previousRefs) {
-    var qaHref = "#/qa/new?text=" + encodeURIComponent(question);
     if (!result.items.length) {
-      return "<p>아직 등록된 자료에서 질문에 대한 답을 찾지 못했어요.</p><p>Q&amp;A에 질문을 남겨 다른 학생들의 경험과 지식을 들어보는 건 어떨까요?</p><p><a class=\"btn btn-blue\" href=\"" + qaHref + "\">Q&amp;A에 질문 남기기 →</a></p>";
+      return "<p>아직 등록된 자료에서 질문에 대한 답을 찾지 못했어요.</p><p>질문을 조금 바꿔 다시 물어보거나, 라이브러리에서 경험카드를 찾아 보세요.</p>";
     }
     var fresh = {};
     result.items.forEach(function (entry) { fresh[entry.type + ":" + entry.id] = true; });
@@ -4462,7 +4708,9 @@
     var hidden = dropped ? "<p>이전에 참고했던 자료 중 지금은 공개되지 않거나 열람할 수 없는 항목은 빼 두었어요.</p>" : "";
     var refs = "<h3>참고한 지식</h3><ul class=\"plain-list\">" + result.items.map(function (entry) {
       var name = entry.type === "faq" ? entry.item.question : entry.item.title;
-      return "<li>" + askTypeLabel(entry.type) + " — " + esc(name) + " <a href=\"" + askHref(entry.type, entry.id) + "\">상세 보기</a></li>";
+      var detailHref = askHref(entry.type, entry.id);
+      var detail = detailHref ? " <a href=\"" + detailHref + "\">상세 보기</a>" : "";
+      return "<li>" + askTypeLabel(entry.type) + " — " + esc(name) + detail + "</li>";
     }).join("") + "</ul>";
     return "<p>등록된 자료에서 관련 내용을 찾았어요.</p>" + hidden + conflict +
       result.items.map(askSourceBlock).join("") + refs +
@@ -4505,9 +4753,28 @@
 
   function askBubble(message, live) {
     var result = searchAsk(message.question, currentUser());
-    return "<div class=\"ask-user\"><p>" + esc(message.question) + "</p></div>" +
+    var anchor = message.messageId ? " id=\"ask-msg-" + esc(message.messageId) + "\"" : "";
+    return "<div class=\"ask-turn\"" + anchor + "><div class=\"ask-user\"><p>" + esc(message.question) + "</p></div>" +
       "<div class=\"ask-pip-row\"><img src=\"assets/pip-stand.png\" alt=\"\"><div class=\"ask-pip-body\"" + (live ? " data-ask-status tabindex=\"-1\"" : "") + ">" +
-      askAnswerHtml(message.question, result, message.sourceReferences) + "</div></div>";
+      askAnswerHtml(message.question, result, message.sourceReferences) + "</div></div></div>";
+  }
+
+  function recentAskEntries(limit) {
+    var rows = [];
+    myAsks().forEach(function (item) {
+      var messages = askMessages(item);
+      messages.forEach(function (message, index) {
+        rows.push({
+          conversationId: item.conversationId,
+          message: message,
+          newest: index === messages.length - 1
+        });
+      });
+    });
+    rows.sort(function (a, b) {
+      return String(b.message.createdAt || "").localeCompare(String(a.message.createdAt || ""));
+    });
+    return rows.slice(0, limit);
   }
 
   function renderAsk() {
@@ -4519,11 +4786,12 @@
     if (side) side.classList.toggle("is-open", askUi.sideOpen === true);
     if (toggle) toggle.setAttribute("aria-expanded", askUi.sideOpen ? "true" : "false");
     var mine = myAsks();
-    history.innerHTML = mine.length ? mine.map(function (item) {
-      var latest = askMessages(item).slice(-1)[0];
-      var label = latest ? latest.question : "질문";
-      return "<div class=\"ask-history-row\"><button type=\"button\" class=\"btn btn-line ask-open\" data-ask-open=\"" + esc(item.conversationId) + "\" title=\"" + esc(label) + "\">" + esc(label) + "</button>" +
-        "<button type=\"button\" class=\"btn btn-line\" data-ask-delete=\"" + esc(item.conversationId) + "\">삭제</button></div>";
+    var recent = recentAskEntries(4);
+    history.innerHTML = recent.length ? recent.map(function (row) {
+      var label = row.message.question || "질문";
+      var current = askUi.activeId === row.conversationId && askUi.focusMessageId === row.message.messageId ? " aria-current=\"true\"" : "";
+      var del = "<button type=\"button\" class=\"btn btn-line\" data-ask-delete=\"" + esc(row.message.messageId || "") + "\">삭제</button>";
+      return "<div class=\"ask-history-row\"><button type=\"button\" class=\"btn btn-line ask-open\" data-ask-open=\"" + esc(row.conversationId) + "\" data-ask-jump=\"" + esc(row.message.messageId || "") + "\" title=\"" + esc(label) + "\"" + current + ">" + esc(label) + "</button>" + del + "</div>";
     }).join("") : "<p class=\"empty\">아직 질문 기록이 없습니다.</p>";
     var clearBtn = document.getElementById("ask-clear");
     if (clearBtn) clearBtn.hidden = !mine.length;
@@ -4553,6 +4821,15 @@
       var status = thread.querySelector("[data-ask-status]");
       if (status) status.focus();
       askUi.justSent = false;
+    }
+    var jump = askUi.focusMessageId;
+    if (jump) {
+      askUi.focusMessageId = "";
+      var target = document.getElementById("ask-msg-" + jump);
+      if (target) {
+        target.classList.add("is-target");
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     }
   }
 
@@ -4606,16 +4883,29 @@
     render();
   }
 
-  function deleteAskConversation(id) {
-    if (!window.confirm("이 질문 기록을 삭제할까요? 경험카드, 지식자료, Q&A 게시물은 삭제되지 않습니다.")) return;
+  function deleteAskMessage(messageId) {
+    if (!messageId) return;
+    if (!window.confirm("이 질문만 삭제할까요? 같은 대화의 다른 질문은 남습니다.")) return;
     var me = currentUser().authorId;
     var before = state.asks.map(cloneRecord);
-    state.asks = state.asks.filter(function (item) { return !(item.conversationId === id && item.userId === me); });
+    var goneId = "";
+    var found = false;
+    state.asks.forEach(function (item) {
+      if (!item || item.userId !== me || found) return;
+      var messages = askMessages(item);
+      if (!messages.some(function (message) { return message.messageId === messageId; })) return;
+      found = true;
+      item.messages = messages.filter(function (message) { return message.messageId !== messageId; });
+      if (!item.messages.length) goneId = item.conversationId;
+    });
+    if (goneId) state.asks = state.asks.filter(function (item) { return item.conversationId !== goneId; });
+    if (!found) return;
     if (!persistNamed("askMode", KEYS.ask, state.asks)) {
       state.asks = before;
-      askUi.notice = "질문 기록을 삭제하지 못했습니다.";
+      askUi.notice = "질문을 삭제하지 못했습니다.";
     } else {
-      if (askUi.activeId === id) askUi.activeId = "";
+      if (goneId && askUi.activeId === goneId) askUi.activeId = "";
+      if (askUi.focusMessageId === messageId) askUi.focusMessageId = "";
       askUi.notice = "";
     }
     render();
@@ -4684,7 +4974,7 @@
   }
 
   function knowledgeStudioHtml(route) {
-    if (route.path === "/studio/knowledge/new" || route.path === "/studio/knowledge/edit") return knowledgeFormHtml(route);
+    if (route.path === "/studio/knowledge/edit") return knowledgeFormHtml(route);
     return knowledgeListHtml(route.params);
   }
 
@@ -4692,7 +4982,6 @@
     var q = (params.get("q") || "").trim().toLowerCase();
     var cat = params.get("cat") || "";
     var vis = params.get("vis") || "";
-    var type = params.get("type") || "";
     var sort = params.get("sort") || "new";
     var items = state.knowledge.filter(function (item) { return item && !item.archived; });
     var stats = [
@@ -4703,7 +4992,6 @@
     ];
     var rows = items.filter(function (item) {
       if (cat && item.category !== cat) return false;
-      if (type && item.knowledgeType !== type) return false;
       if (vis === "public" && !knowledgeIsPublic(item)) return false;
       if (vis === "private" && knowledgeIsPublic(item)) return false;
       if (vis === "refresh" && !knowledgeNeedsRefresh(item)) return false;
@@ -4715,18 +5003,17 @@
       return sort === "old" ? left.localeCompare(right) : right.localeCompare(left);
     });
     var list = rows.map(function (item) {
-      return "<article class=\"qa-row\"><div><p class=\"exp-meta\">" + esc(item.knowledgeId) + "</p><a href=\"#/studio/knowledge/edit?id=" + esc(item.knowledgeId) + "\"><strong>" + esc(item.title) + "</strong></a>" +
-        "<p class=\"exp-meta\">" + esc(item.category) + " · " + esc(item.knowledgeType) + " · " + esc(item.createdBy) + " · 확인 " + esc(item.lastVerifiedAt ? formatDate(item.lastVerifiedAt) : "없음") +
-        " · " + esc(knowledgeStatusLabel(item)) + (knowledgeNeedsRefresh(item) ? " · 갱신 필요" : "") + "</p></div>" +
+      return "<article class=\"qa-row\"><div><a href=\"#/studio/knowledge/edit?id=" + esc(item.knowledgeId) + "\"><strong>" + esc(item.title) + "</strong></a>" +
+        '<p><span class="status-badge">' + esc(knowledgeStatusLabel(item)) + "</span> " + esc(item.category) + " · " + esc(item.knowledgeType) +
+        (knowledgeNeedsRefresh(item) ? ' <span class="status-badge is-warn">갱신 필요</span>' : "") + "</p>" +
+        "<p class=\"exp-meta\">" + esc(item.knowledgeId) + " · " + esc(item.createdBy) + " · 확인 " + esc(item.lastVerifiedAt ? formatDate(item.lastVerifiedAt) : "없음") + "</p></div>" +
         "<a class=\"btn btn-line\" href=\"#/studio/knowledge/edit?id=" + esc(item.knowledgeId) + "\">관리</a></article>";
     }).join("") || "<div class=\"archive-empty\"><p>등록된 지식자료가 없습니다.</p></div>";
-    return "<header class=\"studio-block\"><p class=\"kicker\">Knowledge Management</p><h1>지식자료 관리</h1><p>학생들에게 필요한 정보와 지식을 등록하고 관리합니다. 모의 권한입니다.</p>" +
-      "<a class=\"btn btn-blue\" href=\"#/studio/knowledge/new\">+ 새 지식 등록</a></header>" +
+    return "<header class=\"studio-block\"><h1>자료 관리</h1><p>학생에게 필요한 지식자료의 공개 상태를 관리합니다.</p></header>" +
       "<div class=\"stat-grid\">" + stats.map(function (item) { return "<article class=\"stat-card\"><h2>" + item[0] + "</h2><p>" + item[1] + "</p></article>"; }).join("") + "</div>" +
-      "<form id=\"knowledge-search\" class=\"archive-tools\"><label>검색<input name=\"q\" type=\"search\" value=\"" + esc(params.get("q") || "") + "\"></label>" +
+      "<form id=\"knowledge-search\" class=\"studio-filters\"><label>검색<input name=\"q\" type=\"search\" value=\"" + esc(params.get("q") || "") + "\" placeholder=\"제목, 내용, 태그\"></label>" +
       "<label>카테고리<select name=\"cat\"><option value=\"\">전체</option>" + QA_CATEGORIES.map(function (name) { return "<option" + (cat === name ? " selected" : "") + ">" + esc(name) + "</option>"; }).join("") + "</select></label>" +
       "<label>공개 상태<select name=\"vis\"><option value=\"\">전체</option><option value=\"public\"" + (vis === "public" ? " selected" : "") + ">공개</option><option value=\"private\"" + (vis === "private" ? " selected" : "") + ">비공개</option><option value=\"refresh\"" + (vis === "refresh" ? " selected" : "") + ">갱신 필요</option></select></label>" +
-      "<label>자료 유형<select name=\"type\"><option value=\"\">전체</option>" + KNOWLEDGE_TYPES.map(function (name) { return "<option" + (type === name ? " selected" : "") + ">" + esc(name) + "</option>"; }).join("") + "</select></label>" +
       "<label>정렬<select name=\"sort\"><option value=\"new\">최신 수정순</option><option value=\"old\"" + (sort === "old" ? " selected" : "") + ">오래된순</option></select></label>" +
       "<button class=\"btn btn-yellow\" type=\"submit\">검색</button></form><div class=\"qa-board\">" + list + "</div>";
   }
@@ -5039,13 +5326,21 @@
 
   function render() {
     var route = parseRoute();
+    if (route.view === "faq" || route.view === "qa") {
+      location.hash = "#/ask";
+      return;
+    }
+    if (route.view === "clubs" || route.view === "profile") {
+      location.hash = "#/";
+      return;
+    }
     var gate = gateRoute(route);
     if (gate.redirect && gate.redirect !== (location.hash || "#/")) {
       location.hash = gate.redirect;
       return;
     }
     if (gate.route) route = gate.route;
-    document.body.classList.toggle("is-studio", route.view === "studio" && isAdmin());
+    document.body.classList.remove("is-studio");
     activateView(route.view);
     updateNav(route.nav);
     updateUserUi();
@@ -5094,6 +5389,7 @@
     qaUi.editComment = "";
     qaUi.busy = false;
     askUi.activeId = "";
+    askUi.focusMessageId = "";
     askUi.unsaved = null;
     askUi.draft = "";
     askUi.notice = "";
@@ -5110,6 +5406,7 @@
 
   function toggleBookmark(id) {
     if (needLogin()) return;
+    if (isAdmin()) { window.alert("관리자 계정은 경험카드를 저장할 수 없어요."); return; }
     if (state.bookmarksMode === "corrupt") {
       showBanner();
       return;
@@ -5126,6 +5423,7 @@
       if (!record || !canView(record, currentUser())) return;
       state.bookmarks.push({ recordId: id, authorId: me, savedAt: new Date().toISOString() });
     }
+    if (cloud.on) { cloudToggleBookmark(id, !exists, before); render(); return; }
     if (state.bookmarksMode === "ok") {
       if (!safeSet(KEYS.bookmarks, JSON.stringify(state.bookmarks))) {
         state.bookmarks = before;
@@ -5171,7 +5469,8 @@
       this.setAttribute("aria-expanded", open ? "true" : "false");
     });
 
-    document.getElementById("studio-user-btn").addEventListener("click", function () {
+    var studioUserBtn = document.getElementById("studio-user-btn");
+    if (studioUserBtn) studioUserBtn.addEventListener("click", function () {
       var menu = document.getElementById("studio-user-menu");
       var open = menu.hidden;
       menu.hidden = !open;
@@ -5280,6 +5579,33 @@
     });
 
     document.addEventListener("click", function (event) {
+      var stopButton = event.target.closest("[data-unpublish]");
+      if (stopButton) { unpublishRecord(stopButton.getAttribute("data-unpublish")); return; }
+      var noticeAction = event.target.closest("[data-notice-action]");
+      if (noticeAction) {
+        commitNoticeReview(noticeAction.getAttribute("data-id"), noticeAction.getAttribute("data-notice-action"));
+        return;
+      }
+      var sideToggle = event.target.closest("[data-side-toggle]");
+      if (sideToggle) {
+        var routeNow = parseRoute();
+        var paramsNow = routeNow.params;
+        var kind = sideToggle.getAttribute("data-side-toggle");
+        if (kind === "clubs") {
+          var clubOpen = sideFold.clubs || !!paramsNow.get("club");
+          sideFold.clubs = !clubOpen;
+          var clubHash = libraryQuery(paramsNow, { club: clubOpen ? "" : "clubs" });
+          if (location.hash === clubHash) renderResults(paramsNow);
+          else location.hash = clubHash;
+        } else if (kind === "cats") {
+          var catOpen = sideFold.cats || selectedValues(paramsNow, "cat").length > 0;
+          sideFold.cats = !catOpen;
+          var catHash = libraryQuery(paramsNow, { cat: [] });
+          if (location.hash === catHash) renderResults(paramsNow);
+          else location.hash = catHash;
+        }
+        return;
+      }
       var profile = document.querySelector(".profile");
       if (!profile.contains(event.target)) {
         document.getElementById("profile-menu").hidden = true;
@@ -5300,7 +5626,6 @@
         openCardModal(cardBox.getAttribute("data-card-link"));
         return;
       }
-      if (event.target.closest("#trace-ai-btn")) { runTraceAi(); return; }
       var download = event.target.closest("[data-download-file]");
       if (download) {
         var fileRecord = findRecord(download.getAttribute("data-record"));
@@ -5324,23 +5649,10 @@
     // V4: LIBRARY 드롭다운 (너울 / WHY NOT / 행아웃)
     var libBtn = document.getElementById("nav-library-btn");
     var libMenu = document.getElementById("nav-library-menu");
-    // V5: 드롭다운도 왼쪽 메뉴처럼 개인 활동 / 동아리 활동(누르면 너울·WHY NOT·행아웃 펼침) 구조.
-    var clubToggle = document.getElementById("nav-club-toggle");
-    var clubList = document.getElementById("nav-club-list");
-    function setClubOpen(open) {
-      clubList.hidden = !open;
-      clubToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    }
-    clubToggle.addEventListener("click", function () { setClubOpen(clubList.hidden); });
     libBtn.addEventListener("click", function () {
       var open = libMenu.hidden;
       libMenu.hidden = !open;
       libBtn.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open) {
-        var route = parseRoute();
-        var club = route.view === "results" ? (route.params.get("club") || "") : "";
-        setClubOpen(club === "clubs" || !!clubShortLabel(club));
-      }
     });
     libBtn.addEventListener("keydown", function (event) {
       if (event.key !== "ArrowDown") return;
@@ -5543,6 +5855,7 @@
     var askNew = document.getElementById("ask-new");
     if (askNew) askNew.addEventListener("click", function () {
       askUi.activeId = "";
+      askUi.focusMessageId = "";
       askUi.unsaved = null;
       askUi.draft = "";
       askUi.notice = "";
@@ -5561,6 +5874,7 @@
       var openBtn = event.target.closest("[data-ask-open]");
       if (openBtn) {
         askUi.activeId = openBtn.getAttribute("data-ask-open");
+        askUi.focusMessageId = openBtn.getAttribute("data-ask-jump") || "";
         askUi.unsaved = null;
         askUi.notice = "";
         askUi.sideOpen = false;
@@ -5568,7 +5882,7 @@
         return;
       }
       var deleteBtn = event.target.closest("[data-ask-delete]");
-      if (deleteBtn) deleteAskConversation(deleteBtn.getAttribute("data-ask-delete"));
+      if (deleteBtn) deleteAskMessage(deleteBtn.getAttribute("data-ask-delete"));
     });
 
     document.getElementById("archive-search").addEventListener("submit", function (event) {
@@ -5596,11 +5910,8 @@
       goArchive(archiveQuery(route.params, { sort: this.value === "new" ? "" : this.value }));
     });
 
-    document.getElementById("once-another").addEventListener("click", function () {
-      onceSavedId = null;
-      onceRouteKey = "";
-      document.getElementById("once-submit").disabled = false;
-      location.hash = "#/record";
+    document.getElementById("once-draft").addEventListener("click", function () {
+      saveOnce(document.getElementById("once-form"), "draft");
     });
 
     document.getElementById("activity-template").addEventListener("input", function (event) {
@@ -5609,11 +5920,15 @@
     document.addEventListener("click",function(event){var link=event.target.closest("[data-template-download]");if(link&&!canUseService()){event.preventDefault();location.hash="#/login?next="+encodeURIComponent("#/library");}});
     document.getElementById("once-form").addEventListener("submit", function (event) {
       event.preventDefault();
-      saveOnce(event.target);
+      saveOnce(event.target, "next");
     });
 
-    document.getElementById("once-form").addEventListener("change",function(event){if(event.target.name==="groupChoice" || event.target.name==="category")syncOnceChoices(this);});
-    document.getElementById("once-form").elements.files.addEventListener("change", function () {
+    document.getElementById("once-form").addEventListener("change", function (event) {
+      if (event.target.name === "contentMode") applyContentPanels(this);
+      if (event.target.name === "groupChoice" || event.target.name === "category") syncOnceChoices(this);
+    });
+    document.getElementById("once-form").elements.year.addEventListener("input", function () { syncYearHint(this, false); });
+    document.getElementById("once-form").elements.year.addEventListener("blur", function () { syncYearHint(this, true); });    document.getElementById("once-form").elements.files.addEventListener("change", function () {
       this.form.elements.aiConsent.checked=false;
       var route = parseRoute();
       renderOnceFiles(findRecord(route.params.get("id") || ""));
@@ -5783,8 +6098,8 @@
         messages.push("문의 내용을 입력해 주세요.");
         form.elements.body.classList.add("is-invalid");
       }
-      if (recordId && !/^X\d+$/.test(recordId)) {
-        messages.push("자료 번호는 X와 숫자 형식입니다.");
+      if (recordId && !/^X[0-9A-Za-z]+$/.test(recordId)) {
+        messages.push("자료 번호는 X로 시작하는 번호입니다.");
         form.elements.recordId.classList.add("is-invalid");
       }
       if (messages.length) {
@@ -5874,6 +6189,47 @@
     ensureDemoClubMemberships();
   }
 
+  function ensureExampleCards() {
+    if (cloud.on || state.recordsMode !== "ok") return;   // 실서비스에서는 샘플 기록을 넣지 않는다.
+    var changed = false;
+    exampleCardSpecs().forEach(function (spec) {
+      var matches = state.records.filter(function (record) { return record && record.title === spec.title; });
+      if (!matches.length) return;
+      var card = publishedExample(spec);
+      card.recordId = matches[0].recordId;
+      card.createdAt = matches[0].createdAt || card.createdAt;
+      var same = Object.keys(card).every(function (key) {
+        return JSON.stringify(matches[0][key]) === JSON.stringify(card[key]);
+      });
+      if (!same) {
+        Object.keys(matches[0]).forEach(function (key) { delete matches[0][key]; });
+        Object.keys(card).forEach(function (key) { matches[0][key] = card[key]; });
+        changed = true;
+      }
+      if (matches.length > 1) {
+        state.records = state.records.filter(function (record) {
+          return record === matches[0] || !record || record.title !== spec.title;
+        });
+        changed = true;
+      }
+    });
+    var kept = state.records.filter(function (record) {
+      return record && record.groupId !== "G01" && record.groupId !== "G02";
+    });
+    if (kept.length !== state.records.length) {
+      state.records = kept;
+      changed = true;
+    }
+    exampleCardSpecs().forEach(function (spec) {
+      if (state.records.some(function (record) { return record && record.title === spec.title; })) return;
+      var card = publishedExample(spec);
+      if (state.records.some(function (record) { return record.recordId === card.recordId; })) card.recordId = nextRecordId();
+      state.records.push(card);
+      changed = true;
+    });
+    if (changed) persistRecords();
+  }
+
   // V4 시연용: 가상 학생이 너울 / WHY NOT 동아리 기록을 시험할 수 있도록 한 번만 소속을 더한다.
   // 기존 소속(가상 정책연구학회 등)과 기록은 지우지 않는다. 이미 처리했으면 다시 하지 않는다.
   function ensureDemoClubMemberships() {
@@ -5917,7 +6273,6 @@
       row("S03", "가상 학생 S03", "student", ""),
       row("P01", "가상 교수", "professor", "교수"),
       row("T01", "발표용 체험", "preview", "발표용 체험"),
-      row("A01", "지식관리 담당자", "admin", "지식관리 담당자"),
       row("A02", "플랫폼 운영 담당자", "admin", "플랫폼 운영 담당자")
     ];
   }
@@ -5925,8 +6280,6 @@
   function seedClubs() {
     var now = "2026-03-01T00:00:00.000Z";
     return [
-      { clubId: "G01", name: "가상 정책연구학회", intro: "정책을 읽고 토론하는 가상 동아리입니다.", field: "정책", status: "active", listed: false, createdBy: "S01", createdAt: now, updatedAt: now },
-      { clubId: "G02", name: "가상 행사기획팀", intro: "작은 행사의 준비 순서를 나누는 가상 동아리입니다.", field: "행사", status: "active", listed: false, createdBy: "S03", createdAt: now, updatedAt: now },
       { clubId: "WHY", name: "WHY NOT (진로학회)", intro: "", field: "진로학회", status: "active", listed: true, createdBy: "", createdAt: now, updatedAt: now },
       { clubId: "NEOUL", name: "너울 (정책학회)", intro: "", field: "정책학회", status: "active", listed: true, createdBy: "", createdAt: now, updatedAt: now },
       { clubId: "HANGOUT", name: "행아웃", intro: "", field: "", status: "active", listed: true, createdBy: "", createdAt: now, updatedAt: now }
@@ -5936,12 +6289,40 @@
   function ensureDepartmentClubs() {
     if (state.clubsMode !== "ok") return;
     var changed = false;
-    state.clubs.forEach(function (club) {
-      if ((club.clubId === "G01" || club.clubId === "G02") && club.listed !== false) {
-        club.listed = false;
-        changed = true;
+    var retired = { G01: true, G02: true };
+    var nextClubs = state.clubs.filter(function (club) { return club && !retired[club.clubId]; });
+    if (nextClubs.length !== state.clubs.length) {
+      state.clubs = nextClubs;
+      changed = true;
+    }
+    if (state.membershipsMode === "ok") {
+      var nextMemberships = state.memberships.filter(function (item) { return item && !retired[item.clubId]; });
+      if (nextMemberships.length !== state.memberships.length) {
+        state.memberships = nextMemberships;
+        persistList("membershipsMode", KEYS.memberships, state.memberships);
       }
-    });
+    }
+    if (state.requestsMode === "ok") {
+      var nextRequests = state.requests.filter(function (item) { return item && !retired[item.clubId]; });
+      if (nextRequests.length !== state.requests.length) {
+        state.requests = nextRequests;
+        persistList("requestsMode", KEYS.requests, state.requests);
+      }
+    }
+    if (state.membersMode === "ok") {
+      var nextMembers = state.members.filter(function (item) { return item && item.userId !== "A01"; });
+      if (nextMembers.length !== state.members.length) {
+        state.members = nextMembers;
+        persistList("membersMode", KEYS.members, state.members);
+      }
+    }
+    if (state.rolesMode === "ok") {
+      var nextRoles = state.roles.filter(function (item) { return item && item.userId !== "A01"; });
+      if (nextRoles.length !== state.roles.length) {
+        state.roles = nextRoles;
+        persistList("rolesMode", KEYS.roles, state.roles);
+      }
+    }
     var now = "2026-03-01T00:00:00.000Z";
     [
       { clubId: "WHY", name: "WHY NOT (진로학회)", field: "진로학회" },
@@ -5972,16 +6353,15 @@
   function seedMemberships() {
     var now = "2026-03-01T00:00:00.000Z";
     return [
-      { membershipId: "M01", userId: "S01", clubId: "G01", role: "leader", status: "active", startedAt: now },
-      { membershipId: "M02", userId: "S02", clubId: "G01", role: "member", status: "active", startedAt: now },
-      { membershipId: "M03", userId: "S03", clubId: "G02", role: "leader", status: "active", startedAt: now }
+      { membershipId: "M01", userId: "S01", clubId: "NEOUL", role: "leader", status: "active", startedAt: now },
+      { membershipId: "M02", userId: "S02", clubId: "NEOUL", role: "member", status: "active", startedAt: now },
+      { membershipId: "M03", userId: "S03", clubId: "WHY", role: "leader", status: "active", startedAt: now }
     ];
   }
 
   function seedRoles() {
     var now = "2026-03-01T00:00:00.000Z";
     return [
-      { roleId: "R01", userId: "A01", role: "admin", status: "active", grantedBy: "seed", grantedAt: now },
       { roleId: "R02", userId: "A02", role: "admin", status: "active", grantedBy: "seed", grantedAt: now },
       { roleId: "R03", userId: "P01", role: "professor", status: "active", grantedBy: "seed", grantedAt: now }
     ];
@@ -6056,9 +6436,18 @@
     var user = currentUser();
     if (route.auth === "approved" && !canUseService(user)) return { redirect: user.authorId ? "#/pending" : "#/login" };
     if (route.auth === "verify" && (!user.authorId || user.accountStatus !== "email_pending")) return { redirect: user.authorId ? "#/pending" : "#/login" };
-    if (route.view === "home" || route.view === "about" || route.view === "faq" || route.view === "privacy" || route.view === "auth") return {};
-    // V4: 라이브러리 열람은 로그인 없이 가능하다. 기록 작성·다운로드·도움이 됐어요는 로그인이 필요하다.
-    if (!user.authorId && (route.view === "library" || route.view === "results" || route.view === "detail")) return {};
+    if (cloud.on && user.authorId && signupPending()) {
+      var open = route.view === "privacy" || route.view === "about" || (route.view === "auth" && (route.auth === "join" || route.auth === "logout"));
+      return open ? {} : { redirect: "#/join" };
+    }
+    if (cloud.on && route.view === "auth" && /^(demo|verify|pending|approved)$/.test(route.auth || "")) return { redirect: user.authorId ? "#/" : "#/login" };
+    if (cloud.on && user.authorId && route.view === "auth" && (route.auth === "login" || route.auth === "join" || !route.auth)) return { redirect: "#/" };
+    // 실서비스: 비로그인은 HOME·ABOUT(+개인정보 보호 안내)만. 홈의 최근 공개 카드 3장은 눌러서 볼 수 있다.
+    if (route.view === "home" || route.view === "about" || route.view === "privacy" || route.view === "auth") return {};
+    if (!user.authorId && route.view === "detail") {
+      var guestId = decodeURIComponent(route.path.split("/")[2] || "");
+      if (findRecord(guestId)) return {};
+    }
     if (!user.authorId) return { redirect: "#/login?next=" + encodeURIComponent(hashOf(route)) };
     if (user.accountStatus !== "active") return { redirect: "#/pending" };
     if (route.view === "studio") return {};
@@ -6091,7 +6480,7 @@
     studioNotice = null;
     leaveTarget = "";
     qaUi.notice = ""; qaUi.editAnswer = ""; qaUi.editComment = ""; qaUi.busy = false;
-    askUi.activeId = ""; askUi.unsaved = null; askUi.draft = ""; askUi.notice = ""; askUi.sideOpen = false; askUi.justSent = false;
+    askUi.activeId = ""; askUi.focusMessageId = ""; askUi.unsaved = null; askUi.draft = ""; askUi.notice = ""; askUi.sideOpen = false; askUi.justSent = false;
     var input = document.getElementById("ask-input");
     if (input) input.value = "";
     var recent = document.getElementById("home-recent");
@@ -6123,6 +6512,7 @@
   }
 
   function logout() {
+    if (cloud.on) { cloudLogout(); return; }
     clearAccountUi();
     state.userId = "";
     if (state.sessionMode === "ok") safeSet(KEYS.session, JSON.stringify({ authorId: "" }));
@@ -6138,6 +6528,7 @@
   function renderAuth(route) {
     var root = document.getElementById("auth-root");
     var mode = route.auth || "login";
+    if (cloud.on && cloudRenderAuth(root, mode, route)) return;
     var user = currentUser();
     var nextTarget = safeNext(route.params.get("next"));
     var nextSuffix = nextTarget ? "?next=" + encodeURIComponent(nextTarget) : "";
@@ -6167,7 +6558,7 @@
     }
     if (mode === "approved") {
       root.innerHTML = authShell("You are in.", "가입 승인이 완료되었습니다.",
-        '<article class="flow-card"><p>이제 개인 기록과 학과 공개 자료를 이용할 수 있습니다. 동아리 가입은 필수가 아닙니다.</p><p><a class="btn btn-blue" href="#/">홈으로</a> <a class="btn btn-line" href="#/clubs">MY CLUBS</a></p></article>');
+        '<article class="flow-card"><p>이제 개인 기록과 학과 공개 자료를 이용할 수 있습니다. 동아리 가입은 필수가 아닙니다.</p><p><a class="btn btn-blue" href="#/">홈으로</a> <a class="btn btn-line" href="#/archive">내 기록</a></p></article>');
       return;
     }
     if (mode === "logout") {
@@ -6188,7 +6579,6 @@
         ["S03", "시연 학생 S03 · 기존 가상 동아리 기록과 연결"],
         ["P01", "시연 교수 · 실제 교수 계정이 아닙니다"],
         ["T01", "발표용 체험 · 교수 계정이 아닙니다"],
-        ["A01", "시연 관리자 · 지식관리 담당자"],
         ["A02", "시연 관리자 · 플랫폼 운영 담당자"]
       ];
       root.innerHTML = authShell("Demo login.", "교육용 시연 계정입니다.",
@@ -6207,18 +6597,88 @@
       '<p><a href="#/join">회원가입</a> · <a href="#/reset">비밀번호 재설정 안내</a></p></article>');
   }
 
-  function syncRecordLinks() {
-    var select = document.getElementById("record-club");
-    var links = [["record-direct", "direct"], ["record-material", "material"], ["record-template", "template"]];
-    if (!select) return;
-    var picked = document.querySelector('#record-scope input[name="recordScope"]:checked');
-    var scope = picked ? picked.value : "personal";
-    document.getElementById("record-club-wrap").hidden = scope !== "club";
-    var tail = scope === "club" && select.value && !select.disabled ? "&scope=club&club=" + encodeURIComponent(select.value) : "&scope=personal";
-    links.forEach(function (item) {
-      var link = document.getElementById(item[0]);
-      if (link) link.href = "#/once?mode=" + item[1] + tail;
+  // ----- 비밀번호 보기/숨기기(눈 모양) 버튼 -----
+  var EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="pw-slash" d="M4 4l16 16"/></svg>';
+
+  function setEye(input, show) {
+    var button = input.parentNode.querySelector(".pw-eye");
+    input.type = show ? "text" : "password";
+    if (!button) return;
+    button.setAttribute("aria-pressed", show ? "true" : "false");
+    button.setAttribute("aria-label", show ? "비밀번호 숨기기" : "비밀번호 보기");
+  }
+
+  function addEyes() {
+    Array.prototype.forEach.call(document.querySelectorAll('input[type="password"]'), function (input) {
+      if (input.parentNode.className === "pw-wrap") return;
+      var wrap = document.createElement("span");
+      wrap.className = "pw-wrap";
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "pw-eye";
+      button.innerHTML = EYE_SVG;
+      button.addEventListener("click", function () { setEye(input, input.type === "password"); });
+      wrap.appendChild(button);
+      setEye(input, false);
     });
+  }
+
+  function watchPasswords() {
+    addEyes();
+    var authRoot = document.getElementById("auth-root");   // 로그인·가입 화면은 그때그때 새로 그려진다
+    if (authRoot) new MutationObserver(addEyes).observe(authRoot, { childList: true, subtree: true });
+  }
+
+  function syncClubPass() {
+    var select = document.getElementById("record-club");
+    var wrap = document.getElementById("record-pass-wrap");
+    if (!select || !wrap) return;
+    // 이미 서버에 등록된 동아리원은 비밀번호를 다시 묻지 않는다.
+    var member = cloud.on && !!select.value && isActiveMember(currentUser().authorId, select.value);
+    wrap.hidden = !select.value || member;
+    var ok = document.getElementById("record-club-ok");
+    if (ok) ok.hidden = !member;
+    var button = document.getElementById("record-auth");
+    if (button) button.textContent = member ? "기록 작성하기" : "인증하기";
+  }
+  function submitClubAuth() {
+    var select = document.getElementById("record-club");
+    var pass = document.getElementById("record-club-pass");
+    var alertBox = document.getElementById("record-auth-alert");
+    var button = document.getElementById("record-auth");
+    var clubId = select ? select.value : "";
+    function fail(message) {
+      if (button) button.disabled = false;
+      if (!alertBox) return;
+      alertBox.hidden = false;
+      alertBox.textContent = message;
+    }
+    function enter() {
+      if (button) button.disabled = false;
+      sessionStorage.setItem(CLUB_AUTH_KEY, JSON.stringify({ clubId: clubId, userId: currentUser().authorId }));
+      if (alertBox) { alertBox.hidden = true; alertBox.textContent = ""; }
+      onceSavedId = null;
+      onceRouteKey = "";
+      location.hash = "#/once?mode=direct&scope=club&club=" + encodeURIComponent(clubId);
+    }
+    if (!clubId) { fail("소속 동아리를 선택해 주세요."); return; }
+    if (!cloud.on || !cloud.user) { fail("서버에 연결되지 않아 인증할 수 없어요. 새로고침해 주세요."); return; }
+    var userId = currentUser().authorId;
+    if (isActiveMember(userId, clubId)) { enter(); return; }
+    var typed = pass ? pass.value : "";
+    if (pass) pass.value = "";
+    if (!typed) { fail("비밀번호를 입력해 주세요."); return; }
+    if (button) button.disabled = true;
+    cloud.client.rpc("join_club", { p_club: clubId, p_password: typed }).then(function (res) {
+      if (res.error) throw res.error;
+      if (res.data !== true) { fail("비밀번호가 일치하지 않습니다."); return; }
+      if (!isActiveMember(userId, clubId)) {
+        state.memberships.push({ membershipId: "C-" + clubId, userId: userId, clubId: clubId, role: "member", status: "active", startedAt: stampNow() });
+      }
+      enter();
+    }).catch(function (err) { fail(cloudErrorText(err)); });
   }
 
   function recordClubs(userId) {
@@ -6230,27 +6690,26 @@
   function renderRecord() {
     var clubs = recordClubs(currentUser().authorId);
     var select = document.getElementById("record-club");
-    var clubRadio = document.getElementById("record-scope-club");
     var note = document.getElementById("record-scope-note");
-    if (!select || !clubRadio) return;
-    select.innerHTML = clubs.map(function (club) {
+    if (!select) return;
+    var wanted = parseRoute().params.get("club") || "";
+    var passInput = document.getElementById("record-club-pass");
+    if (passInput && passInput.type !== "password") setEye(passInput, false);
+    select.innerHTML = '<option value="">동아리 선택</option>' + clubs.map(function (club) {
       return '<option value="' + esc(club.clubId) + '">' + esc(club.label) + "</option>";
     }).join("");
-    clubRadio.disabled = !clubs.length;
     select.disabled = !clubs.length;
-    var wanted = parseRoute().params.get("club") || "";
-    var personal = document.querySelector('#record-scope input[value="personal"]');
-    if (parseRoute().params.get("scope") === "club" && clubs.some(function (club) { return club.clubId === wanted; })) {
-      clubRadio.checked = true;
-      select.value = wanted;
-    } else if (personal) {
-      personal.checked = true;
-    }
+    var uid = currentUser().authorId;
+    var mine = cloud.on ? clubs.filter(function (club) { return isActiveMember(uid, club.clubId); }) : [];
+    if (clubs.some(function (club) { return club.clubId === wanted; })) select.value = wanted;
+    else if (mine.length) select.value = mine[0].clubId;
+    var need = document.getElementById("record-member-need");
+    if (need) need.hidden = !(cloud.on && !mine.length);
     if (note) {
       note.hidden = !!clubs.length;
-      note.textContent = clubs.length ? "" : "가입된 동아리가 없어 동아리 활동 기록은 선택할 수 없어요.";
+      note.textContent = clubs.length ? "" : "등록된 동아리가 없습니다.";
     }
-    syncRecordLinks();
+    syncClubPass();
   }
 
   function renderFaculty() {
@@ -6261,6 +6720,7 @@
   function renderProfile() {
     var root = document.getElementById("profile-root");
     var user = currentUser();
+    if (cloud.on && user.authorId) { cloudRenderProfile(root, user); return; }
     var member = findMember(user.authorId);
     if (!member) {
       root.innerHTML = '<article class="flow-card"><h1>로그인이 필요합니다.</h1><p><a class="btn btn-blue" href="#/login">LOGIN</a></p></article>';
@@ -6273,6 +6733,7 @@
   }
 
   function saveProfileName(form) {
+    if (cloud.on) return cloudSaveNickname(form);
     var member = findMember(currentUser().authorId);
     if (!member) return "로그인 후 저장할 수 있습니다.";
     var name = form.elements.displayName.value.trim();
@@ -6306,7 +6767,7 @@
     });
     var openClubs = state.clubs.filter(isListedClub);
     root.innerHTML = '<header class="page-intro"><p class="kicker">MY CLUBS</p><h1 class="script flow-title" lang="en">My Clubs.</h1><p class="lede">우리의 경험이 모이는 공간.</p><p>동아리 가입은 필수가 아닙니다. 개인 기록과 학과 공개 자료는 소속 없이도 이용합니다.</p></header>' +
-      "<h2>내가 소속된 동아리</h2>" + (mine.length ? '<div class="club-grid">' + mine.map(function (club) { return clubCard(club, user); }).join("") + "</div>" : '<p class="empty">아직 가입된 동아리가 없습니다. 개인 활동 기록은 동아리 없이도 남길 수 있습니다.</p>') +
+      "<h2>내가 소속된 동아리</h2>" + (mine.length ? '<div class="club-grid">' + mine.map(function (club) { return clubCard(club, user); }).join("") + "</div>" : '<p class="empty">아직 가입된 동아리가 없습니다.</p>') +
       "<h2>가입 승인 대기</h2>" + (pending.length ? pending.map(function (item) {
         var club = findClub(item.clubId);
         var label = item.kind === "register" ? "동아리 등록" : item.kind === "leader" ? "대표 변경" : "가입";
@@ -6386,11 +6847,13 @@
     return '<header class="studio-block"><h1>회원관리</h1><p>가입 승인과 역할 부여는 운영 관리자만 할 수 있습니다. 교육용 모의 권한이며 실제 보안 접근통제가 아닙니다.</p></header><p><a href="#/studio/members">전체</a> · <a href="#/studio/members?tab=pending">학과 승인 대기</a></p><div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>이름</th><th>역할</th><th>상태</th><th>처리</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (item) {
         var buttons = "";
+        var mine = item.userId === currentUser().authorId;
         if (item.accountStatus === "dept_pending") buttons += adminBtn("approve", item.userId, "승인") + adminBtn("reject", item.userId, "거절");
-        if (item.accountStatus === "active" && item.userId !== currentUser().authorId) buttons += adminBtn("suspend", item.userId, "이용 정지");
-        if (item.accountStatus === "suspended" || item.accountStatus === "rejected") buttons += adminBtn("restore", item.userId, "이용 복구");
-        if (item.role === "student" && item.accountStatus === "active") buttons += adminBtn("professor", item.userId, "교수 권한") + adminBtn("admin", item.userId, "운영 권한");
-        if (item.role !== "student" && item.userId !== currentUser().authorId && item.role !== "preview") buttons += adminBtn("student", item.userId, "학생으로");
+        else if (item.role !== "admin" && (item.accountStatus === "suspended" || item.accountStatus === "rejected")) buttons += adminBtn("restore", item.userId, "이용 복구");
+        else if (item.accountStatus === "active" && !mine && item.role !== "admin") {
+          if (item.role === "student" || item.role === "preview" || item.role === "professor") buttons += adminBtn("suspend", item.userId, "이용 정지");
+          if (item.role === "professor") buttons += adminBtn("student", item.userId, "학생으로");
+        }
         return "<tr><td>" + esc(item.userId) + "</td><td>" + esc(item.displayName) + "</td><td>" + esc(roleLabel(item.role)) + "</td><td>" + esc(accountLabel(item.accountStatus)) + "</td><td>" + buttons + "</td></tr>";
       }).join("") : '<tr><td colspan="5">표시할 회원이 없습니다.</td></tr>') +
       "</tbody></table></div>";
@@ -6403,7 +6866,7 @@
   function clubsAdminHtml() {
     var pending = state.requests.filter(function (item) { return item.status === "pending" && (item.kind === "register" || item.kind === "leader"); });
     var clubs = state.clubs.slice();
-    return '<header class="studio-block"><h1>동아리 관리</h1><p>등록 승인과 대표 지정은 운영 관리자가 합니다. 동아리 대표는 자기 동아리 회원만 승인합니다.</p></header><h2>승인 대기</h2>' +
+    return '<header class="studio-block"><h1>동아리 관리</h1><p>동아리 등록 승인은 운영 관리자가 합니다. 동아리 대표는 자기 동아리 회원만 승인합니다.</p></header><h2>승인 대기</h2>' +
       (pending.length ? pending.map(function (item) {
         var club = findClub(item.clubId);
         return '<article class="row-card"><span>' + (item.kind === "leader" ? "대표 변경" : "등록") + " · " + esc(club ? club.name : item.clubId) + '</span><span class="row-actions"><button type="button" class="btn btn-blue" data-club-action="approve" data-id="' + esc(item.requestId) + '">승인</button><button type="button" class="btn btn-line" data-club-action="reject" data-id="' + esc(item.requestId) + '">거절</button></span></article>';
@@ -6413,10 +6876,7 @@
         var count = state.memberships.filter(function (item) { return item.clubId === club.clubId && item.status === "active"; }).length;
         var close = club.status === "active" ? '<button type="button" class="btn btn-line" data-club-close="' + esc(club.clubId) + '">운영 종료</button>' : "";
         return "<tr><td>" + esc(club.name) + "</td><td>" + esc(club.status) + "</td><td>" + count + "</td><td>" + close + "</td></tr>";
-      }).join("") + "</tbody></table></div>" +
-      '<form id="assign-leader" class="flow-card"><h2>대표 지정</h2><label>동아리<select name="clubId">' + state.clubs.filter(function (club) { return club.status === "active"; }).map(function (club) {
-        return '<option value="' + esc(club.clubId) + '">' + esc(club.name) + "</option>";
-      }).join("") + '</select></label><label>학생 계정<input name="userId" maxlength="20" placeholder="S02"></label><button class="btn btn-blue" type="submit">대표로 지정</button></form>';
+      }).join("") + "</tbody></table></div>";
   }
 
   // LocalStorage has no multi-key transaction. Keep a snapshot and roll back written keys on failure.
@@ -6458,7 +6918,8 @@
   function memberAdminAction(action, id) {
     if (!isAdmin()) return;
     var member = findMember(id);
-    if (!member || member.role === "preview") return;
+    if (!member || member.role === "admin") return;
+    if (member.role === "preview" && action !== "suspend" && action !== "restore") return;
     var snap = JSON.parse(JSON.stringify(member));
     var transaction = membershipSnapshot(["members", "roles"]);
     var now = stampNow();
@@ -6466,15 +6927,7 @@
     else if (action === "reject" && (member.accountStatus === "dept_pending" || member.accountStatus === "email_pending")) member.accountStatus = "rejected";
     else if (action === "suspend" && member.accountStatus === "active" && member.userId !== currentUser().authorId) member.accountStatus = "suspended";
     else if (action === "restore" && (member.accountStatus === "suspended" || member.accountStatus === "rejected")) member.accountStatus = "active";
-    else if (action === "professor" && member.role === "student" && member.accountStatus === "active") {
-      member.role = "professor";
-      member.duty = "교수";
-      state.roles.push({ roleId: nextSerial(state.roles, "roleId", "R"), userId: member.userId, role: "professor", status: "active", grantedBy: currentUser().authorId, grantedAt: now });
-    } else if (action === "admin" && member.role === "student" && member.accountStatus === "active") {
-      member.role = "admin";
-      member.duty = "운영 관리자";
-      state.roles.push({ roleId: nextSerial(state.roles, "roleId", "R"), userId: member.userId, role: "admin", status: "active", grantedBy: currentUser().authorId, grantedAt: now });
-    } else if (action === "student" && member.userId !== currentUser().authorId && member.role !== "student") {
+    else if (action === "student" && member.role === "professor" && member.userId !== currentUser().authorId) {
       member.role = "student";
       member.duty = "";
     } else return;
@@ -6688,8 +7141,19 @@
 
   function bindMembership() {
     document.getElementById("menu-logout").addEventListener("click", logout);
-    document.getElementById("studio-logout").addEventListener("click", logout);
-    document.getElementById("record-scope").addEventListener("change", syncRecordLinks);
+    var studioLogout = document.getElementById("studio-logout");
+    if (studioLogout) studioLogout.addEventListener("click", logout);
+    document.getElementById("record-club").addEventListener("change", function () {
+      var alertBox = document.getElementById("record-auth-alert");
+      var pass = document.getElementById("record-club-pass");
+      if (alertBox) { alertBox.hidden = true; alertBox.textContent = ""; }
+      if (pass) pass.value = "";
+      syncClubPass();
+    });
+    document.getElementById("record-auth").addEventListener("click", submitClubAuth);
+    document.getElementById("record-club-pass").addEventListener("keydown", function (event) {
+      if (event.key === "Enter") { event.preventDefault(); submitClubAuth(); }
+    });
     document.getElementById("auth-root").addEventListener("click", function (event) {
       var login = event.target.closest("[data-login-account]");
       if (login) loginAs(login.getAttribute("data-login-account"), "#/");
@@ -6766,7 +7230,647 @@
     });
   }
 
+  // =====================================================================
+  // 실서비스 연결 (Supabase)
+  //  - 로그인: Supabase Auth (가천대 메일 + 비밀번호)
+  //  - 기록·저장·도움이 됐어요·운영기록: Supabase DB (권한은 DB의 RLS 규칙이 최종 판단)
+  //  - 첨부파일: Supabase Storage 'attachments' 비공개 보관함
+  //  - 동아리 활동 기록: 동아리 비밀번호 확인(join_club)한 동아리원만
+  //  - Q&A, ASK PIP, 이용 안내 등 나머지는 아직 이 브라우저에만 저장된다.
+  //  config.js(window.PINFINITE_SUPABASE)와 supabase-js가 없으면 예전 방식(브라우저 저장)으로 동작한다.
+  // =====================================================================
+  var cloud = {
+    on: !!(window.supabase && typeof window.supabase.createClient === "function" &&
+      window.PINFINITE_SUPABASE && window.PINFINITE_SUPABASE.url && window.PINFINITE_SUPABASE.key),
+    client: null,
+    user: null,
+    profile: null,
+    snap: {},
+    logSnap: {},
+    queue: Promise.resolve(),
+    loadSeq: 0,
+    failing: false,
+    signingOut: false
+  };
+  if (cloud.on) {
+    try {
+      cloud.client = window.supabase.createClient(window.PINFINITE_SUPABASE.url, window.PINFINITE_SUPABASE.key);
+    } catch (err) {
+      cloud.on = false;
+    }
+  }
+  window.PINFINITE_CLOUD = cloud;   // 개발자 도구에서 상태 확인용 (키 값은 들어 있지 않음)
+
+  // 키 순서와 상관없이 같은 내용이면 같은 문자열이 되도록 정렬해서 비교한다.
+  function canon(value) {
+    if (Array.isArray(value)) return "[" + value.map(canon).join(",") + "]";
+    if (value && typeof value === "object") {
+      return "{" + Object.keys(value).filter(function (k) { return value[k] !== undefined; }).sort().map(function (k) {
+        return JSON.stringify(k) + ":" + canon(value[k]);
+      }).join(",") + "}";
+    }
+    return JSON.stringify(value === undefined ? null : value);
+  }
+
+  function cloudErrorText(err) {
+    var msg = String(err && (err.message || err.error_description || err) || "");
+    if (/row-level security|permission denied/i.test(msg)) return "이 작업을 할 권한이 없어요.";
+    if (/Failed to fetch|NetworkError|network/i.test(msg)) return "인터넷 연결을 확인해 주세요.";
+    if (/Invalid login credentials/i.test(msg)) return "메일 또는 비밀번호가 맞지 않아요.";
+    if (/already registered|already been registered|User already exists/i.test(msg)) return "이미 가입된 메일이에요. 로그인해 주세요.";
+    if (/Database error saving new user/i.test(msg)) return "가천대학교 메일(@gachon.ac.kr)로만 가입할 수 있어요.";
+    if (/Password should be at least|weak password/i.test(msg)) return "비밀번호를 6자 이상으로 더 길게 정해 주세요.";
+    if (/only request this after/i.test(msg)) return "60초 뒤에 다시 시도해 주세요.";
+    if (/not authorized/i.test(msg)) return "이 메일로는 아직 인증번호를 보낼 수 없어요. 운영진에게 알려 주세요.";
+    if (/Error sending/i.test(msg)) return "인증 메일을 보내지 못했어요. 운영진에게 알려 주세요.";
+    if (/Token has expired|otp/i.test(msg)) return "인증번호가 틀렸거나 만료됐어요. 다시 확인해 주세요.";
+    if (/rate limit|too many/i.test(msg)) return "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.";
+    if (/Email not confirmed/i.test(msg)) return "메일 인증이 아직 끝나지 않았어요. 받은 메일함을 확인해 주세요.";
+    return msg || "알 수 없는 오류가 생겼어요.";
+  }
+
+  function cloudBanner(text) {
+    var banner = document.getElementById("storage-banner");
+    if (!banner) return;
+    banner.hidden = !text;
+    banner.textContent = text || "";
+  }
+
+  function cloudSetModes() {
+    ["recordsMode", "bookmarksMode", "reactionsMode", "logsMode", "sessionMode", "membersMode", "membershipsMode"].forEach(function (key) {
+      state[key] = "ok";
+    });
+  }
+
+  function cloudLoad() {
+    var seq = ++cloud.loadSeq;
+    return cloud.client.auth.getSession().then(function (res) {
+      var session = res && res.data ? res.data.session : null;
+      cloud.user = session ? session.user : null;
+      return cloud.user ? cloudLoadUser(seq) : cloudLoadGuest(seq);
+    }).then(function () {
+      if (seq === cloud.loadSeq) cloudBanner("");
+    }).catch(function (err) {
+      if (seq !== cloud.loadSeq) return;
+      cloudBanner("서버에서 정보를 불러오지 못했어요. (" + cloudErrorText(err) + ") 새로고침해 주세요.");
+    });
+  }
+
+  // 비로그인: 홈의 '최근 공개된 경험카드' 3장만 받는다 (원본·첨부파일 제외).
+  function cloudLoadGuest(seq) {
+    return cloud.client.rpc("home_cards").then(function (res) {
+      if (seq !== cloud.loadSeq) return;
+      if (res.error) throw res.error;
+      var reactions = [];
+      var records = (res.data || []).map(function (row) {
+        var card = row.card || {};
+        card.recordId = row.id;
+        card.authorId = "";
+        card.shareConsent = true;
+        card.authorVerified = true;
+        card.held = false;
+        card.status = "approved";
+        card.visibility = "department";
+        card.attachments = [];
+        for (var i = 0; i < Number(row.reactions || 0); i += 1) reactions.push({ recordId: row.id, authorId: "guest-" + i });
+        return card;
+      });
+      cloud.profile = null;
+      cloud.snap = {};
+      cloud.logSnap = {};
+      state.userId = "";
+      state.members = [];
+      state.memberships = [];
+      state.records = records;
+      state.reactions = reactions;
+      state.bookmarks = [];
+      state.logs = [];
+      cloudSetModes();
+    });
+  }
+
+  function cloudLoadUser(seq) {
+    var c = cloud.client;
+    var uid = cloud.user.id;
+    return Promise.all([
+      c.from("profiles").select("id,nickname,role").eq("id", uid).maybeSingle(),
+      c.from("club_members").select("club_id,joined_at").eq("user_id", uid),
+      c.from("records").select("id,data").order("updated_at", { ascending: false }),
+      c.from("bookmarks").select("record_id,saved_at").eq("user_id", uid),
+      c.from("reactions").select("user_id,record_id,created_at")
+    ]).then(function (results) {
+      if (seq !== cloud.loadSeq) return null;
+      results.forEach(function (res) { if (res.error) throw res.error; });
+      var email = cloud.user.email || "";
+      var prof = results[0].data || { id: uid, nickname: email.split("@")[0], role: "student" };
+      cloud.profile = prof;
+      var admin = prof.role === "admin";
+      var now = stampNow();
+      state.members = [{
+        userId: uid, displayName: prof.nickname || email.split("@")[0] || "회원",
+        role: admin ? "admin" : "student", accountStatus: "active", departmentId: "D01",
+        duty: admin ? "운영 관리자" : "", welcomed: true, rejectReason: "", email: email,
+        createdAt: now, updatedAt: now
+      }];
+      state.memberships = (results[1].data || []).map(function (row) {
+        return { membershipId: "C-" + row.club_id, userId: uid, clubId: row.club_id, role: "member", status: "active", startedAt: row.joined_at };
+      });
+      cloud.snap = {};
+      state.records = (results[2].data || []).map(function (row) {
+        var data = row.data || {};
+        data.recordId = row.id;
+        cloud.snap[row.id] = canon(data);
+        return data;
+      });
+      state.bookmarks = (results[3].data || []).map(function (row) {
+        return { recordId: row.record_id, authorId: uid, savedAt: row.saved_at };
+      });
+      state.reactions = (results[4].data || []).map(function (row) {
+        return { recordId: row.record_id, authorId: row.user_id, createdAt: row.created_at };
+      });
+      state.userId = uid;
+      cloudSetModes();
+      if (!admin) { state.logs = []; cloud.logSnap = {}; return null; }
+      return c.from("admin_logs").select("id,data").order("created_at", { ascending: true }).then(function (res) {
+        if (seq !== cloud.loadSeq) return;
+        if (res.error) throw res.error;
+        cloud.logSnap = {};
+        state.logs = (res.data || []).map(function (row) {
+          var log = row.data || {};
+          log.logId = row.id;
+          cloud.logSnap[row.id] = true;
+          return log;
+        });
+      });
+    });
+  }
+
+  // ----- 저장: 바뀐 기록만 골라 서버에 보낸다 (순서대로 한 건씩) -----
+  function cloudSyncRecords() {
+    if (!cloud.user) return false;
+    var current = {};
+    state.records.forEach(function (record) { if (record && record.recordId) current[record.recordId] = record; });
+    var jobs = [];
+    Object.keys(current).forEach(function (id) {
+      var text = canon(current[id]);
+      if (!Object.prototype.hasOwnProperty.call(cloud.snap, id)) jobs.push({ kind: "insert", id: id, text: text });
+      else if (cloud.snap[id] !== text) jobs.push({ kind: "update", id: id, text: text });
+    });
+    Object.keys(cloud.snap).forEach(function (id) {
+      if (!current[id]) jobs.push({ kind: "delete", id: id });
+    });
+    jobs.forEach(function (job) {
+      if (job.kind === "delete") delete cloud.snap[job.id];
+      else cloud.snap[job.id] = job.text;
+      cloud.queue = cloud.queue.then(function () { return cloudRunJob(job); });
+    });
+    return true;
+  }
+
+  function cloudRunJob(job) {
+    if (cloud.failing) return null;
+    var table = cloud.client.from("records");
+    var req;
+    if (job.kind === "delete") req = table.delete().eq("id", job.id);
+    else if (job.kind === "insert") req = table.insert({ id: job.id, data: JSON.parse(job.text) }).select("id,data").single();
+    else req = table.update({ data: JSON.parse(job.text) }).eq("id", job.id).select("id,data").maybeSingle();
+    return req.then(function (res) {
+      if (res.error) throw res.error;
+      if (job.kind === "update" && !res.data) throw new Error("이 기록을 바꿀 권한이 없거나 기록이 없어요.");
+      if (job.kind !== "delete" && res.data && cloud.snap[job.id] === job.text) cloudApplyRow(res.data);
+    }).catch(cloudWriteFailed);
+  }
+
+  // 서버가 정리한 값(작성자, 상태 등)으로 화면의 기록을 맞춘다.
+  function cloudApplyRow(row) {
+    var record = findRecord(row.id);
+    if (!record) return;
+    var data = row.data || {};
+    data.recordId = row.id;
+    var before = canon(record);
+    var after = canon(data);
+    cloud.snap[row.id] = after;
+    if (before === after) return;
+    Object.keys(record).forEach(function (key) { delete record[key]; });
+    Object.keys(data).forEach(function (key) { record[key] = data[key]; });
+    render();
+  }
+
+  function cloudWriteFailed(err) {
+    if (cloud.failing) return;
+    cloud.failing = true;
+    window.alert("서버에 저장하지 못했어요.\n" + cloudErrorText(err) + "\n\n서버에 저장된 내용으로 다시 불러올게요.");
+    cloud.queue = Promise.resolve();
+    cloudLoad().then(function () {
+      cloud.failing = false;
+      render();
+    });
+  }
+
+  function cloudSyncLogs() {
+    if (!cloud.user) return false;
+    state.logs.forEach(function (log) {
+      if (!log || !log.logId || cloud.logSnap[log.logId]) return;
+      cloud.logSnap[log.logId] = true;
+      var copy = JSON.parse(JSON.stringify(log));
+      cloud.queue = cloud.queue.then(function () {
+        return cloud.client.from("admin_logs").insert({ id: copy.logId, data: copy }).then(function (res) {
+          if (res.error) throw res.error;
+        }).catch(cloudWriteFailed);
+      });
+    });
+    return true;
+  }
+
+  function cloudToggleBookmark(id, on, before) {
+    var table = cloud.client.from("bookmarks");
+    var req = on ? table.insert({ record_id: id }) : table.delete().eq("user_id", cloud.user.id).eq("record_id", id);
+    req.then(function (res) {
+      if (res.error) throw res.error;
+    }).catch(function (err) {
+      state.bookmarks = before;
+      window.alert("저장하지 못했어요. " + cloudErrorText(err));
+      render();
+    });
+  }
+
+  function cloudToggleReaction(id, on, before) {
+    var table = cloud.client.from("reactions");
+    var req = on ? table.insert({ record_id: id }) : table.delete().eq("user_id", cloud.user.id).eq("record_id", id);
+    req.then(function (res) {
+      if (res.error) throw res.error;
+    }).catch(function (err) {
+      state.reactions = before;
+      window.alert("도움이 됐어요를 저장하지 못했어요. " + cloudErrorText(err));
+      render();
+    });
+  }
+
+  function cloudOpenFile(recordId, fileId, note) {
+    function fail(text) {
+      if (!note) { window.alert(text); return; }
+      note.hidden = false;
+      note.textContent = text;
+    }
+    var record = findRecord(recordId);
+    var meta = record && (record.attachments || []).filter(function (item) { return item && item.fileId === fileId; })[0];
+    if (!record || !meta || !meta.stored) { fail("보관한 파일을 찾지 못했어요."); return; }
+    var path = meta.path || (record.authorId + "/" + recordId + "/" + fileId);
+    cloud.client.storage.from("attachments").download(path).then(function (res) {
+      if (res.error || !res.data) throw res.error || new Error("no file");
+      var url = URL.createObjectURL(res.data);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = meta.name || "file";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }).catch(function (err) {
+      fail("파일을 열지 못했어요. " + cloudErrorText(err));
+    });
+  }
+
+  // ----- 로그인 / 회원가입 / 로그아웃 -----
+  function cloudAfterLogin(next) {
+    clearAccountUi();
+    return cloudLoad().then(function () {
+      closeMenus();
+      var destination = next || "#/";
+      if (location.hash === destination) render();
+      else location.hash = destination;
+    });
+  }
+
+  function cloudLogout() {
+    clearAccountUi();
+    clearSignup();
+    closeMenus();
+    cloud.signingOut = true;
+    state.userId = "";
+    state.records = [];
+    state.bookmarks = [];
+    cloud.client.auth.signOut().catch(function () { return null; }).then(function () {
+      return cloudLoad();
+    }).then(function () {
+      cloud.signingOut = false;
+      if (location.hash === "#/logout") render();
+      else location.hash = "#/logout";
+    });
+  }
+
+  function cloudRenderAuth(root, mode, route) {
+    var nextTarget = safeNext(route.params.get("next"));
+    var nextSuffix = nextTarget ? "?next=" + encodeURIComponent(nextTarget) : "";
+    if (mode === "join") { cloudRenderJoin(root, nextSuffix); return true; }
+    if (mode === "logout") {
+      if (currentUser().authorId && !cloud.signingOut) { cloudLogout(); return true; }
+      root.innerHTML = authShell("See you soon.", "로그아웃했어요.",
+        '<article class="flow-card"><p>기록은 서버에 저장되어 있어요. 다시 로그인하면 어느 기기에서든 이어서 볼 수 있어요.</p><p><a class="btn btn-blue" href="#/login">다시 로그인</a></p></article>');
+      return true;
+    }
+    if (mode === "reset") {
+      root.innerHTML = authShell("Forgot password?", "비밀번호를 잊었나요?",
+        '<article class="flow-card"><p>지금은 비밀번호 재설정 메일을 보내지 않아요. 운영 관리자에게 문의해 주세요.</p><p><a class="btn btn-line" href="#/login">로그인으로</a></p></article>');
+      return true;
+    }
+    if (mode === "login" || !mode) {
+      root.innerHTML = authShell("Welcome back!", "다시 만나서 반가워요.",
+        '<form id="auth-login" class="flow-card" novalidate><p id="auth-alert" class="form-alert" role="alert" hidden></p>' +
+        '<label><span>가천대 메일</span><input name="email" type="email" autocomplete="email" placeholder="example@gachon.ac.kr"></label>' +
+        '<label><span>비밀번호</span><input name="password" type="password" autocomplete="current-password"></label>' +
+        '<button class="btn btn-blue" type="submit">로그인</button></form>' +
+        '<p>처음이신가요? <a href="#/join' + esc(nextSuffix) + '">회원가입</a> · <a href="#/reset">비밀번호를 잊었어요</a></p>');
+      return true;
+    }
+    return false;
+  }
+
+  function cloudAuthAlert(text) {
+    var box = document.getElementById("auth-alert");
+    if (!box) { window.alert(text); return; }
+    box.hidden = !text;
+    box.textContent = text || "";
+  }
+
+  // ----- 회원가입 3단계: ① 메일·비밀번호 ② 인증번호 ③ 닉네임·동아리 -----
+  var SIGNUP_KEY = "p_infinite_signup_v1";   // 비밀번호는 저장하지 않는다
+  var signup = { password: "", timer: null };
+
+  function signupPending() {
+    return !!(cloud.user && (cloud.user.user_metadata || {}).onboarding === "pending");
+  }
+  function readSignup() {
+    try { return JSON.parse(sessionStorage.getItem(SIGNUP_KEY) || "null") || {}; } catch (e) { return {}; }
+  }
+  function saveSignup(data) { try { sessionStorage.setItem(SIGNUP_KEY, JSON.stringify(data)); } catch (e) {} }
+  function clearSignup() {
+    signup.password = "";
+    try { sessionStorage.removeItem(SIGNUP_KEY); } catch (e) {}
+  }
+
+  function cloudRenderJoin(root, nextSuffix) {
+    var saved = readSignup();
+    var alertLine = '<p id="auth-alert" class="form-alert" role="alert" hidden></p>';
+    if (signupPending()) {
+      root.innerHTML = authShell("Almost there!", "3/3 · 마지막으로 닉네임과 동아리를 알려 주세요.",
+        '<form id="auth-profile" class="flow-card" novalidate>' + alertLine +
+        '<label><span>닉네임 <span class="req">필수</span></span><input name="nickname" type="text" maxlength="30" autocomplete="nickname"></label>' +
+        '<p class="field-hint">경험카드에는 실명 대신 닉네임이 표시돼요.</p>' +
+        '<fieldset class="member-choice"><legend>동아리원이신가요?</legend>' +
+        '<label><input type="radio" name="isMember" value="yes"> 예</label>' +
+        '<label><input type="radio" name="isMember" value="no"> 아니요</label></fieldset>' +
+        '<div id="auth-club" hidden>' +
+        '<label><span>동아리</span><select name="club"><option value="">동아리 선택</option>' +
+        DEPT_CLUBS.map(function (c) { return '<option value="' + c.clubId + '">' + esc(c.label) + "</option>"; }).join("") +
+        '</select></label>' +
+        '<label><span>동아리 비밀번호</span><input name="clubPass" type="password" autocomplete="off"></label></div>' +
+        '<p class="field-hint" id="auth-guest-note" hidden>동아리원이 아니면 기록 보기와 첨부파일 내려받기를 할 수 있어요.</p>' +
+        '<button class="btn btn-blue" type="submit">가입 완료</button></form>' +
+        '<p><a href="#/logout">로그아웃</a></p>');
+      return;
+    }
+    if (saved.email) {
+      root.innerHTML = authShell("Check your mail!", "2/3 · 메일로 받은 6자리 번호를 입력해 주세요.",
+        '<form id="auth-code" class="flow-card" novalidate>' + alertLine +
+        "<p><strong>" + esc(saved.email) + "</strong> 로 인증번호를 보냈어요.</p>" +
+        '<p class="field-hint">메일이 안 오면 스팸함을 확인해 주세요. 보낸 사람: P-INFINITE (pinfinite2026@gmail.com)</p>' +
+        '<label><span>인증번호 6자리</span><input name="token" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>' +
+        '<button class="btn btn-blue" type="submit">확인</button>' +
+        '<button class="btn btn-line" type="button" id="auth-resend">인증번호 다시 받기</button></form>' +
+        '<p><button class="text-btn" type="button" id="auth-restart">메일 다시 입력하기</button></p>');
+      resendTick();
+      return;
+    }
+    root.innerHTML = authShell("Join us!", "1/3 · 가천대학교 메일로 가입해요.",
+      '<form id="auth-signup" class="flow-card" novalidate>' + alertLine +
+      '<label><span>가천대 메일 <span class="req">필수</span></span><input name="email" type="email" autocomplete="email" placeholder="example@gachon.ac.kr"></label>' +
+      '<label><span>비밀번호 <span class="req">필수</span></span><input name="password" type="password" autocomplete="new-password" minlength="6"></label>' +
+      '<p class="field-hint">6자 이상. 학교 포털 비밀번호와는 다른 비밀번호를 써 주세요.</p>' +
+      '<label><span>비밀번호 확인 <span class="req">필수</span></span><input name="password2" type="password" autocomplete="new-password"></label>' +
+      '<button class="btn btn-blue" type="submit">인증번호 받기</button></form>' +
+      '<p>이미 가입했나요? <a href="#/login' + esc(nextSuffix) + '">로그인</a></p>');
+  }
+
+  // 다시 받기는 60초에 한 번
+  function resendTick() {
+    window.clearInterval(signup.timer);
+    function paint() {
+      var button = document.getElementById("auth-resend");
+      if (!button) { window.clearInterval(signup.timer); return; }
+      var left = Math.ceil(((readSignup().sentAt || 0) + 60000 - Date.now()) / 1000);
+      button.disabled = left > 0;
+      button.textContent = left > 0 ? "인증번호 다시 받기 (" + left + "초)" : "인증번호 다시 받기";
+    }
+    paint();
+    signup.timer = window.setInterval(paint, 1000);
+  }
+
+  function resendCode() {
+    var saved = readSignup();
+    if (!saved.email || Date.now() - (saved.sentAt || 0) < 60000) return;
+    saved.sentAt = Date.now();
+    saveSignup(saved);
+    resendTick();
+    cloudAuthAlert("");
+    cloud.client.auth.resend({ type: "signup", email: saved.email }).then(function (res) {
+      if (res.error) throw res.error;
+      cloudAuthAlert("인증번호를 다시 보냈어요.");
+    }).catch(function (err) { cloudAuthAlert(cloudErrorText(err)); });
+  }
+
+  function cloudSubmitAuth(form) {
+    var submit = form.querySelector('button[type="submit"]');
+    var next = safeNext(parseRoute().params.get("next")) || readSignup().next || "";
+    function fail(err) {
+      submit.disabled = false;
+      cloudAuthAlert(cloudErrorText(err));
+    }
+    function value(name) { return form.elements[name] ? String(form.elements[name].value || "").trim() : ""; }
+
+    if (form.id === "auth-code") {
+      var saved = readSignup();
+      var token = value("token");
+      if (!/^\d{6,8}$/.test(token)) { cloudAuthAlert("메일로 받은 숫자를 입력해 주세요."); return; }
+      submit.disabled = true;
+      cloudAuthAlert("");
+      cloud.client.auth.verifyOtp({ email: saved.email, token: token, type: "email" }).then(function (res) {
+        if (res.error) throw res.error;
+        var user = res.data && res.data.user;
+        var password = signup.password;
+        signup.password = "";
+        var steps = Promise.resolve();
+        // 예전에 인증을 끝내지 않은 메일이라면, 3단계 표시와 이번에 정한 비밀번호를 다시 맞춘다.
+        if (((user && user.user_metadata) || {}).onboarding !== "pending") {
+          steps = steps.then(function () { return cloud.client.auth.updateUser({ data: { onboarding: "pending" } }); });
+        }
+        if (password) steps = steps.then(function () { return cloud.client.auth.updateUser({ password: password }); });
+        return steps.then(function () {
+          window.clearInterval(signup.timer);
+          saveSignup({ next: next });
+          return cloudAfterLogin("#/join");
+        });
+      }).catch(fail);
+      return;
+    }
+
+    if (form.id === "auth-profile") {
+      var nickname = value("nickname");
+      var choice = form.querySelector('input[name="isMember"]:checked');
+      var clubId = value("club");
+      var clubPass = String(form.elements.clubPass.value || "");
+      if (!nickname) { cloudAuthAlert("닉네임을 입력해 주세요."); return; }
+      if (!choice) { cloudAuthAlert("동아리원인지 선택해 주세요."); return; }
+      if (choice.value === "yes" && (!clubId || !clubPass)) { cloudAuthAlert("동아리를 고르고 비밀번호를 입력해 주세요."); return; }
+      submit.disabled = true;
+      cloudAuthAlert("");
+      var joined = choice.value !== "yes" ? Promise.resolve() :
+        cloud.client.rpc("join_club", { p_club: clubId, p_password: clubPass }).then(function (res) {
+          if (res.error) throw res.error;
+          if (res.data !== true) throw new Error("동아리 비밀번호가 일치하지 않아요.");
+        });
+      joined.then(function () {
+        return cloud.client.from("profiles").update({ nickname: nickname }).eq("id", cloud.user.id);
+      }).then(function (res) {
+        if (res.error) throw res.error;
+        return cloud.client.auth.updateUser({ data: { onboarding: "done", nickname: nickname } });
+      }).then(function (res) {
+        if (res.error) throw res.error;
+        clearSignup();
+        return cloudAfterLogin(next || "#/");
+      }).catch(fail);
+      return;
+    }
+
+    var email = value("email").toLowerCase();
+    var password = String(form.elements.password.value || "");
+    if (!email || !password) { cloudAuthAlert("메일과 비밀번호를 입력해 주세요."); return; }
+
+    if (form.id === "auth-signup") {
+      if (!/^[^@\s]+@gachon\.ac\.kr$/.test(email)) { cloudAuthAlert("가천대학교 메일(@gachon.ac.kr)로만 가입할 수 있어요."); return; }
+      if (password.length < 6) { cloudAuthAlert("비밀번호는 6자 이상으로 정해 주세요."); return; }
+      if (password !== form.elements.password2.value) { cloudAuthAlert("비밀번호 확인이 일치하지 않아요."); return; }
+      submit.disabled = true;
+      cloudAuthAlert("");
+      cloud.client.auth.signUp({ email: email, password: password, options: { data: { onboarding: "pending" } } }).then(function (res) {
+        if (res.error) throw res.error;
+        var user = res.data && res.data.user;
+        if (user && user.identities && !user.identities.length) throw new Error("User already registered");
+        if (res.data && res.data.session) {          // 메일 인증이 꺼져 있으면 바로 3단계
+          saveSignup({ next: next });
+          return cloudAfterLogin("#/join");
+        }
+        signup.password = password;
+        saveSignup({ email: email, next: next, sentAt: Date.now() });
+        render();
+      }).catch(fail);
+      return;
+    }
+
+    submit.disabled = true;
+    cloudAuthAlert("");
+    cloud.client.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
+      if (res.error) throw res.error;
+      clearSignup();
+      return cloudAfterLogin(next || "#/");
+    }).catch(function (err) {
+      if (/Email not confirmed/i.test(String(err && err.message))) {   // 인증을 끝내지 않은 계정 → 2단계
+        signup.password = password;
+        saveSignup({ email: email, next: next, sentAt: 0 });
+        location.hash = "#/join";
+        window.setTimeout(resendCode, 300);
+        return;
+      }
+      fail(err);
+    });
+  }
+
+  // ----- 계정 설정 (닉네임) -----
+  function cloudRenderProfile(root, user) {
+    var member = findMember(user.authorId) || {};
+    var admin = isAdmin(user);
+    root.innerHTML = '<header class="page-intro"><p class="kicker">MY PROFILE</p><h1>계정 설정</h1><p>' + esc(admin ? "운영 관리자 계정" : "행정학과 학생 계정") + '</p></header>' +
+      '<form id="profile-form" class="flow-card"><p id="profile-alert" class="form-alert" role="status" hidden></p>' +
+      '<p>가입 메일: ' + esc(member.email || "") + '</p>' +
+      '<label>닉네임<input name="displayName" maxlength="30" value="' + esc(member.displayName || "") + '"></label>' +
+      '<p class="field-hint">새로 쓰는 경험카드의 작성자 칸에 이 닉네임이 들어가요. 회원 유형(학생·관리자)은 이 화면에서 바꿀 수 없어요.</p>' +
+      (admin ? '<p class="field-hint">관리자 계정은 공개 승인·수정 요청·공개 중단만 할 수 있고, 기록 작성·저장·도움이 됐어요는 쓸 수 없어요.</p>' : "") +
+      '<button class="btn btn-blue" type="submit">닉네임 저장</button></form>';
+  }
+
+  function cloudSaveNickname(form) {
+    var member = findMember(currentUser().authorId);
+    if (!member) return "로그인 후 저장할 수 있어요.";
+    var name = String(form.elements.displayName.value || "").trim();
+    if (!name || name.length > 30) return "닉네임을 30자 안으로 입력해 주세요.";
+    var button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    cloud.client.from("profiles").update({ nickname: name }).eq("id", member.userId).then(function (res) {
+      if (res.error) throw res.error;
+      member.displayName = name;
+      if (cloud.profile) cloud.profile.nickname = name;
+      render();
+      var box = document.getElementById("profile-alert");
+      if (box) { box.hidden = false; box.textContent = "닉네임을 저장했어요."; }
+    }).catch(function (err) {
+      if (button) button.disabled = false;
+      var box = document.getElementById("profile-alert");
+      if (box) { box.hidden = false; box.textContent = "저장하지 못했어요. " + cloudErrorText(err); }
+    });
+    return "";
+  }
+
+  function cloudBind() {
+    var authRoot = document.getElementById("auth-root");
+    if (authRoot) authRoot.addEventListener("submit", function (event) {
+      var form = event.target;
+      if (!form || !/^auth-(login|signup|code|profile)$/.test(form.id)) return;
+      event.preventDefault();
+      cloudSubmitAuth(form);
+    });
+    if (authRoot) authRoot.addEventListener("click", function (event) {
+      if (event.target.closest("#auth-resend")) resendCode();
+      if (event.target.closest("#auth-restart")) { clearSignup(); render(); }
+    });
+    if (authRoot) authRoot.addEventListener("change", function (event) {
+      if (event.target.name !== "isMember") return;
+      document.getElementById("auth-club").hidden = event.target.value !== "yes";
+      document.getElementById("auth-guest-note").hidden = event.target.value !== "no";
+    });
+    cloud.client.auth.onAuthStateChange(function (eventName) {
+      // 다른 탭에서 로그아웃했거나 로그인 유지 시간이 끝났을 때 화면을 맞춘다.
+      if (eventName === "SIGNED_OUT" && !cloud.signingOut && state.userId) {
+        clearAccountUi();
+        cloudLoad().then(render);
+      }
+    });
+  }
+
+  // AI 초안: Supabase Edge Function "trace-draft". 로그인한 학생만 부른다.
+  if (cloud.on) {
+    window.PINFINITE_AI_DRAFT = function (payload) {
+      if (!cloud.user || !canRecord()) return Promise.reject(new Error("login required"));
+      return cloud.client.functions.invoke("trace-draft", { body: payload }).then(function (res) {
+        if (res.error) throw res.error;
+        return res.data;
+      });
+    };
+  }
+
+  function cloudStart() {
+    // 예전에 이 브라우저에 남은 시연 데이터는 화면에 쓰지 않는다.
+    state.userId = "";
+    state.records = [];
+    state.bookmarks = [];
+    state.reactions = [];
+    cloudBanner("정보를 불러오는 중이에요…");
+    cloudBind();
+    cloudLoad().then(render);
+  }
+
   loadAll();
   bind();
-  render();
+  watchPasswords();
+  if (cloud.on) cloudStart();
+  else render();
 })();

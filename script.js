@@ -84,6 +84,29 @@
     if (NEW_CATEGORIES.indexOf(text) !== -1) return text;
     return LEGACY_CATEGORY[text] || "기타";
   }
+  // ===== 활동 추천: 외부 링크만 연결한다. 주소가 바뀌면 여기만 고치면 된다. =====
+  var RECOMMEND_LINKS = {
+    plan: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=1",        // 기획/아이디어
+    paper: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=3",       // 논문/리포트
+    video: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=10",      // 영상/UCC/사진
+    ad: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=2",          // 광고/마케팅
+    outside: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=27",    // 대외활동/서포터즈
+    volunteer: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=89",  // 봉사활동
+    job: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=88",        // 취업/창업
+    writing: "https://www.wevity.com/?c=find&s=1&gub=1&cidx=23",    // 문학/글/시나리오
+    wind: "https://wind.gachon.ac.kr/"                              // 가천대 WIND
+  };
+  var RECOMMEND_FIELDS = [
+    { id: "policy", chip: "정책", name: "정책·기획", links: [["기획/아이디어", "plan"], ["논문/리포트", "paper"]], words: /정책|기획|아이디어|제안|논문|연구|학술/ },
+    { id: "media", chip: "홍보", name: "홍보·영상", links: [["영상/UCC/사진", "video"], ["광고/마케팅", "ad"]], words: /영상|UCC|사진|홍보|마케팅|광고|카드뉴스|SNS/i },
+    { id: "outside", chip: "대외활동", name: "대외활동", links: [["대외활동/서포터즈", "outside"]] },
+    { id: "volunteer", chip: "봉사", name: "봉사", links: [["봉사활동", "volunteer"]], words: /봉사/ },
+    { id: "job", chip: "창업", name: "취업·창업", links: [["취업/창업", "job"]], words: /창업|취업/ },
+    { id: "writing", chip: "글", name: "글·스토리", links: [["문학/글/시나리오", "writing"]], words: /(^|[^한])글(?!로벌)|시나리오|에세이|문학/ },
+    { id: "campus", name: "교내 활동", links: [["가천대 WIND", "wind"]], desc: "학교 공모전, 봉사, 비교과 프로그램은 가천대 WIND에서 찾아보세요." }
+  ];
+  var INTEREST_KEY = "p_infinite_interest_v1";   // 관심 분야는 이 브라우저에만 저장
+
   // V4: LIBRARY 드롭다운과 동아리 활동 기록에 쓰는 학과 동아리 세 곳.
   var DEPT_CLUBS = [
     { clubId: "NEOUL", label: "너울" },
@@ -108,17 +131,16 @@
     return data && data.clubId === clubId ? data : null;
   }
 
-  // V4: 경험 정리 질문은 세 개, 모두 필수. situation(상황) 값은 지우지 않고 화면에서만 뺀다.
-  var QUESTIONS = [
-    ["action", "어떤 활동을 진행했나요?", "활동내역"],
-    ["difficulty", "활동 중 어떤 어려움이 있었나요?", "어려움"],
-    ["lesson", "활동을 통해 무엇을 배웠나요?", "배운 점"]
+  // 경험 정리 틀: ① 활동 한눈에 ② 과정에서 부딪힌 문제 ③ 다음 사람에게
+  // action = 활동 개요. 예전 기록의 difficulty(어려움)는 문제 1의 내용, lesson(배운 점)은 '배운 점'으로 보여 준다.
+  var TEXT_KEYS = ["action", "summary", "myRole", "period", "output", "nextTime", "resources", "lesson"];
+  var PROBLEM_TAGS = ["일정", "역할 분담", "예산", "섭외·협력", "홍보·모집", "자료 조사", "기타"];
+  var PROBLEM_MAX = 3;
+  var PROBLEM_FIELDS = [
+    ["what", "어떤 문제였나요?", "ex. 지역 통계가 여러 사이트에 흩어져 있어 현황 조사에 2주가 걸림."],
+    ["how", "어떻게 해결했나요? (안 통한 방법도 좋아요)", "ex. 군청에 전화해 담당 부서를 찾았고 자료를 메일로 받음."],
+    ["result", "결과는 어땠나요?", "ex. 인구·주거 통계를 한 표로 정리해 발표 근거로 씀."]
   ];
-  var QUESTION_EXAMPLES = {
-    action: "ex. 팀원들과 장흥군의 인구·주거 현황을 조사하고, 노후주택과 문학 자원을 연결한 ‘문학 창작 플랫폼’을 정책으로 제안함.",
-    difficulty: "ex. 지역 자료가 여러 곳에 흩어져 있어 현황 조사에 시간이 오래 걸렸고, 팀원마다 다른 아이디어를 하나로 모으기 어려웠음.",
-    lesson: "ex. 지역의 약점도 다른 자원과 연결하면 강점이 될 수 있음을 배움. 조사 단계에서 역할을 나누는 것이 중요함."
-  };
   var AI_MISSING_HINT = "자료에 존재하지 않습니다. 직접 기재해 주세요.";
   function isAiMissingHint(value) {
     return String(value || "").trim() === AI_MISSING_HINT;
@@ -132,6 +154,41 @@
     // 이전 기록은 '어떤 활동'이 비어 있고 '상황'에만 내용이 있을 수 있다.
     if (!value && key === "action") value = String(record && record.situation || "").trim();
     return value;
+  }
+
+  function cleanProblem(problem) {
+    var p = problem || {};
+    return {
+      tags: (Array.isArray(p.tags) ? p.tags : []).filter(function (tag) { return PROBLEM_TAGS.indexOf(tag) !== -1; }),
+      what: traceComparable(p.what), how: traceComparable(p.how), result: traceComparable(p.result)
+    };
+  }
+  function problemsOf(record) {
+    var list = record && Array.isArray(record.problems) ? record.problems.map(cleanProblem).filter(function (p) {
+      return p.tags.length || p.what || p.how || p.result;
+    }) : [];
+    if (list.length) return list;
+    var old = traceComparable(record && record.difficulty);
+    return old ? [{ tags: [], what: old, how: "", result: "" }] : [];
+  }
+  function problemTags(record) {
+    var seen = [];
+    problemsOf(record).forEach(function (p) {
+      p.tags.forEach(function (tag) { if (seen.indexOf(tag) === -1) seen.push(tag); });
+    });
+    return seen;
+  }
+  function textOf(record, key) {
+    return traceComparable(key === "action" ? answerText(record, key) : record && record[key]);
+  }
+  // 검색용: 정리한 글 전체
+  function storyText(record) {
+    return TEXT_KEYS.map(function (key) { return textOf(record, key); }).concat(problemsOf(record).map(function (p) {
+      return [p.tags.join(" "), p.what, p.how, p.result].join(" ");
+    })).filter(Boolean).join(" ");
+  }
+  function traceSnapshot(record) {
+    return JSON.stringify([TEXT_KEYS.map(function (key) { return textOf(record, key); }), problemsOf(record)]);
   }
 
   var state = {
@@ -505,6 +562,7 @@
 
   function cardPhrase(value) {
     return String(value || "")
+      .replace(/ 거예요| 거에요/g, " 것임")
       .replace(/하였어요/g, "함")
       .replace(/했어요/g, "함")
       .replace(/되었습니다/g, "됨")
@@ -520,9 +578,35 @@
       .replace(/예요/g, "임");
   }
 
-  function cardAnswer(record, key) {
-    var text = answerText(record, key);
-    return text ? cardPhrase(text) : "미기록";
+  function storyRow(label, value) {
+    var text = traceComparable(value);
+    return text ? '<div class="story-row"><strong>' + esc(label) + "</strong><p>" + esc(cardPhrase(text)) + "</p></div>" : "";
+  }
+  // 상세·미리보기·승인 화면이 같은 ①②③ 구조를 쓴다.
+  function storyHtml(record, head) {
+    function section(title, body) {
+      return '<section class="detail-section qa-block exp-story"><' + head + ' class="qa-label">' + title + "</" + head + ">" +
+        (body || '<p class="muted">미작성</p>') + "</section>";
+    }
+    var first = storyRow("활동 개요", answerText(record, "action")) + storyRow("자료 핵심 요약", record.summary) +
+      storyRow("내 역할", record.myRole) + storyRow("기간·인원", record.period) + storyRow("결과물", record.output);
+    var second = problemsOf(record).map(function (p) {
+      return '<div class="story-problem">' + (p.tags.length ? '<p class="story-tags">' + p.tags.map(function (tag) {
+        return '<span class="chip">' + esc(tag) + "</span>";
+      }).join("") + "</p>" : "") + storyRow("어떤 문제", p.what) + storyRow("어떻게 해결", p.how) + storyRow("결과", p.result) + "</div>";
+    }).join("");
+    var third = storyRow("다시 한다면", record.nextTime) + storyRow("배운 점", record.lesson) + storyRow("도움 된 자료·도구·연락처", record.resources);
+    return section("① 활동 한눈에", first) + section("② 과정에서 부딪힌 문제", second) + section("③ 다음 사람에게", third);
+  }
+  // 홈·라이브러리 카드: 문제 유형 태그 + '다시 한다면' 한 줄
+  function storyPreviewHtml(record) {
+    var tags = problemTags(record);
+    var pick = [["다시 한다면", record.nextTime], ["배운 점", record.lesson], ["활동 개요", answerText(record, "action")]]
+      .filter(function (row) { return traceComparable(row[1]); })[0];
+    var chips = tags.length ? '<p class="exp-tags">' + tags.slice(0, 3).map(function (tag) {
+      return '<span class="chip">' + esc(tag) + "</span>";
+    }).join("") + (tags.length > 3 ? '<span class="muted">+' + (tags.length - 3) + "</span>" : "") + "</p>" : "";
+    return chips + (pick ? '<dl class="exp-answers"><div><dt>' + pick[0] + "</dt><dd>" + esc(cardPhrase(traceComparable(pick[1]))) + "</dd></div></dl>" : "");
   }
 
   function formatDate(iso) {
@@ -543,6 +627,24 @@
       record.authorVerified === true;
   }
 
+  // 관리자가 공개를 중단한 기록: 작성자가 다시 공개하면 동아리 공개여도 검토를 거친다. (서버는 07_update.sql이 강제)
+  function heldByAdmin(record) {
+    return !!record && (record.needsReview === true || record.reviewAction === "unpublish");
+  }
+  function isClubShared(record) {
+    return isClubActivityRecord(record) && record.visibility === "club" && record.status === "approved" &&
+      record.shareConsent === true && record.authorVerified === true;
+  }
+  function canUnpublish(record) { return !!record && (isLibraryVisible(record) || isClubShared(record)); }
+  function sharedRecords() {
+    return state.records.filter(canUnpublish).sort(function (a, b) {
+      return String(b.updatedAt).localeCompare(String(a.updatedAt));
+    });
+  }
+  function shareScopeLabel(record) {
+    return record.visibility === "club" ? (recordGroupLabel(record) || "동아리") + " 동아리 공개" : "학과 전체 공개";
+  }
+
   function canView(record, user) {
     user = user || currentUser();
     if (!isClubActivityRecord(record)) return false;
@@ -553,7 +655,8 @@
     if (record.authorId === user.authorId) return true;
     if (record.shareConsent !== true || record.authorVerified !== true || record.status !== "approved") return false;
     if (record.visibility === "department") return canUseService(user);
-    if (record.visibility === "club") return isActiveMember(user.authorId, record.groupId);
+    // 관리자는 부적절한 글 대응을 위해 동아리 공개 카드도 열어 본다.
+    if (record.visibility === "club") return isAdmin(user) || isActiveMember(user.authorId, record.groupId);
     return false;
   }
 
@@ -878,20 +981,25 @@
     return true;
   }
   function authorLabel(record) {
+    var anon = !!(record && record.anonymous === true && record.visibility !== "private");
+    if (anon && !isAdmin()) return "익명";          // 관리자는 검토를 위해 볼 수 있다
     var name = String(record && record.materialAuthor || "").trim();
-    if (name) return name;
     var member = findMember(record && record.authorId);
-    return member ? member.displayName : "작성자 미기록";
+    var shown = name || (member ? member.displayName : "작성자 미기록");
+    return anon ? shown + " (익명 공개)" : shown;
+  }
+  // 동아리 배지: 너울 연파랑, WHY NOT 연노랑, 행아웃 연초록
+  function clubBadge(record) {
+    var label = recordGroupLabel(record) || "소속 미기록";
+    var id = clubShortLabel(record && record.groupId) ? record.groupId : "";
+    return '<span class="club-badge' + (id ? " club-" + esc(id) : "") + '">' + esc(label) + "</span>";
   }
   function cardHtml(record) {
-    var group = recordGroupLabel(record) || "소속 미기록";
     return '<article class="exp-card" data-card-link="' + esc(record.recordId) + '">' +
       '<a class="exp-tab" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title) + "</a>" +
-      '<p class="exp-meta">' + esc(group) + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p>" +
-      '<dl class="exp-answers">' + QUESTIONS.map(function (item) {
-        return "<div><dt>" + item[2] + "</dt><dd>" + esc(cardAnswer(record, item[0])) + "</dd></div>";
-      }).join("") + "</dl>" +
+      '<p class="exp-meta">' + clubBadge(record) + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p>" +
+      storyPreviewHtml(record) +
       '<div class="exp-foot">' + cardActionsHtml(record, false) + "</div></article>";
   }
 
@@ -917,8 +1025,10 @@
     var section = "";
     if (path === "/" || path === "/home") {
       view = "home"; nav = "home"; title = "홈";
+    } else if (path === "/recommend") {
+      view = "recommend"; nav = "recommend"; title = "활동 추천";
     } else if (path === "/about") {
-      view = "about"; nav = "home"; title = "서비스 소개";
+      view = "about"; nav = "about"; title = "서비스 소개";
     } else if (path === "/library") {
       view = "library"; nav = "library"; title = "Library";
     } else if (path === "/library/search") {
@@ -1062,6 +1172,83 @@
     document.getElementById("nav-toggle").setAttribute("aria-expanded", "false");
   }
 
+  function keywordFields(record) {
+    var text = String(record.title || "") + " " + answerText(record, "action");
+    return RECOMMEND_FIELDS.filter(function (field) { return field.words && field.words.test(text); })
+      .map(function (field) { return field.id; });
+  }
+  function fieldsForRecord(record) {
+    var category = normCategory(record.category);
+    if (category === "대외활동") return ["outside"];
+    if (category === "동아리 자체 활동" || category === "학과 주최 및 연계 활동") return ["campus"];
+    var hits = keywordFields(record);
+    if (!hits.length && category === "공모전") hits = ["policy"];
+    return hits;
+  }
+  function readInterests() {
+    try {
+      var list = JSON.parse(window.localStorage.getItem(INTEREST_KEY));
+      return Array.isArray(list) ? list : null;
+    } catch (err) { return null; }
+  }
+  function writeInterests(list) {
+    try {
+      if (list) window.localStorage.setItem(INTEREST_KEY, JSON.stringify(list));
+      else window.localStorage.removeItem(INTEREST_KEY);
+    } catch (err) { /* 저장할 수 없으면 이번 화면에만 반영 */ }
+  }
+  var interestNow = null;   // 저장이 막힌 브라우저에서도 칩이 동작하도록
+  function outLink(key, label) {
+    return '<a class="btn btn-line" href="' + esc(RECOMMEND_LINKS[key]) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + ' <span aria-hidden="true">↗</span></a>';
+  }
+  function recommendState() {
+    var logged = !!currentUser().authorId;
+    var mine = logged ? ownRecords().filter(isClubActivityRecord) : [];
+    var saved = logged ? (readInterests() || interestNow) : null;
+    var auto = [];
+    mine.forEach(function (record) {
+      fieldsForRecord(record).forEach(function (id) { if (auto.indexOf(id) === -1) auto.push(id); });
+    });
+    return { logged: logged, hasCards: mine.length > 0, saved: saved, picked: saved || auto };
+  }
+  function renderRecommend() {
+    var root = document.getElementById("recommend-root");
+    var view = recommendState();
+    var picked = view.picked;
+    function card(field) {
+      var on = picked.indexOf(field.id) !== -1;
+      return '<article class="rec-card' + (on ? " is-rec" : "") + (field.id === "campus" ? " is-wide" : "") + '"><h3>' + esc(field.name) +
+        (on ? ' <span class="rec-badge">추천</span>' : "") + "</h3>" + (field.desc ? "<p>" + esc(field.desc) + "</p>" : "") +
+        '<div class="rec-links">' + field.links.map(function (link) { return outLink(link[1], link[0]); }).join("") + "</div></article>";
+    }
+    var sorted = RECOMMEND_FIELDS.filter(function (f) { return picked.indexOf(f.id) !== -1; })
+      .concat(RECOMMEND_FIELDS.filter(function (f) { return picked.indexOf(f.id) === -1; }));
+    var chips = "";
+    if (view.logged) {
+      chips = '<section class="rec-pick"><h2>내 경험에 맞는 분야</h2><p class="muted">' +
+        (view.saved ? "직접 고른 관심 분야예요. 이 브라우저에만 저장돼요."
+          : (picked.length ? "내 경험카드를 보고 골랐어요. 칩을 눌러 바꿀 수 있어요." : "관심 분야를 고르면 맨 위에 보여 드려요.")) +
+        '</p><div class="rec-chips">' + RECOMMEND_FIELDS.filter(function (f) { return f.chip; }).map(function (f) {
+          return '<button type="button" data-interest="' + f.id + '" aria-pressed="' + (picked.indexOf(f.id) !== -1) + '">#' + esc(f.chip) + "</button>";
+        }).join("") + (view.saved && view.hasCards ? '<button type="button" class="text-btn" data-interest-reset>내 경험카드로 다시 추천</button>' : "") + "</div></section>";
+    }
+    root.innerHTML = chips + '<div class="rec-grid">' + sorted.map(card).join("") + "</div>";
+  }
+  function toggleInterest(id) {
+    var next = recommendState().picked.slice();
+    var at = next.indexOf(id);
+    if (at === -1) next.push(id); else next.splice(at, 1);
+    interestNow = next;
+    writeInterests(next);
+    renderRecommend();
+  }
+  // 경험카드 상세·팝업 아래의 버튼 두 개
+  function recommendButtonsHtml(record) {
+    var id = fieldsForRecord(record).filter(function (f) { return f !== "campus"; })[0] || keywordFields(record)[0] || "policy";
+    var field = RECOMMEND_FIELDS.filter(function (f) { return f.id === id; })[0];
+    return '<div class="rec-actions">' + outLink(field.links[0][1], "이 분야 공모전 찾아보기") + outLink("wind", "교내 활동 찾아보기") + "</div>";
+  }
+
   function renderHome() {
     renderCards(
       document.getElementById("home-recent"),
@@ -1085,7 +1272,7 @@
   function libraryQuery(params, changes) {
     changes = changes || {};
     var next = new URLSearchParams();
-    ["q", "sort", "club"].forEach(function (key) {
+    ["q", "sort", "club", "ptag"].forEach(function (key) {
       var value = Object.prototype.hasOwnProperty.call(changes, key) ? changes[key] : (params.get(key) || "");
       if (value) next.set(key, value);
     });
@@ -1112,6 +1299,7 @@
     var cats = selectedValues(params, "cat").slice(0, 1);
     var tags = selectedValues(params, "tag");
     var club = params.get("club") || "";
+    var ptag = params.get("ptag") || "";
     var list = libraryRecords().filter(function (record) {
       // V5: 기록 유형(개인 활동 / 동아리 활동) → 동아리(너울 / WHY NOT / 행아웃) 순서로 좁힌다.
       if (!isClubActivityRecord(record) || club === "personal") return false;
@@ -1119,10 +1307,11 @@
       if (cats.length && cats.indexOf(normCategory(record.category)) === -1) return false;
       var recordTags = Array.isArray(record.tags) ? record.tags : [];
       if (tags.length && tags.some(function (tag) { return recordTags.indexOf(tag) === -1; })) return false;
+      if (ptag && problemTags(record).indexOf(ptag) === -1) return false;
       if (!q) return true;
       var hay = [
         record.recordId, record.title, recordGroupLabel(record), record.year, record.category,
-        answerText(record, "action"), record.difficulty, record.lesson, record.source, authorLabel(record)
+        storyText(record), record.source, authorLabel(record)
       ].concat(recordTags).join(" ").toLowerCase();
       return hay.indexOf(q) !== -1;
     });
@@ -1147,7 +1336,8 @@
     }
     if (chosenClub && chosenClub !== "clubs" && !clubShortLabel(chosenClub)) chosenClub = "";
     var clubName = chosenClub === "clubs" ? "동아리 활동" : clubShortLabel(chosenClub);
-    var filtered = chosenCats.length || chosenTags.length || queryText || chosenClub;
+    var chosenPtag = params.get("ptag") || "";
+    var filtered = chosenCats.length || chosenTags.length || queryText || chosenClub || chosenPtag;
     var matches = searchPool(params);
     document.getElementById("result-title").textContent = clubName ? clubName + " 라이브러리" : "경험카드 라이브러리";
     var scope = chosenClub ? "clubs" : "";
@@ -1179,7 +1369,13 @@
         return sideLink(libraryQuery(params, { cat: [cat] }), cat, chosenCats.length === 1 && chosenCats[0] === cat);
       }).join("") : "");
 
+    document.getElementById("side-ptags").innerHTML = PROBLEM_TAGS.map(function (tag) {
+      var on = chosenPtag === tag;
+      return '<a class="tag-link" href="' + libraryQuery(params, { ptag: on ? "" : tag }) + '"' + (on ? ' aria-current="true"' : "") + ">" + esc(tag) + "</a>";
+    }).join("");
+
     var chips = [];
+    if (chosenPtag) chips.push('<a href="' + libraryQuery(params, { ptag: "" }) + '">문제 유형: ' + esc(chosenPtag) + " ×</a>");
     if (chosenClub) chips.push('<a href="' + libraryQuery(params, { club: "" }) + '">' + esc(clubName) + " ×</a>");
     if (queryText) {
       chips.push('<a href="' + libraryQuery(params, { q: "" }) + '">검색: ' + esc(queryText) + " ×</a>");
@@ -1242,7 +1438,7 @@
     }
     // V5: 기록카드 상세는 활동내역 / 어려움 / 배운 점 세 가지만. 기록 상태·원본·검토 의견은
     // 공개 요청 전 마지막 단계(P-PASSPORT)와 '내 기록'에서 확인한다.
-    var owner = record.authorId === user.authorId;
+    var owner = !!user.authorId && record.authorId === user.authorId;
     var files = storedFiles(record);
     var fileHtml = "";
     if (files.length && (owner || record.fileShareConsent === true)) {
@@ -1258,13 +1454,11 @@
       '<article class="paper-doc detail-card">' +
       '<a class="exp-tab" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<div class="detail-head"><div><h1>' + esc(record.title) + "</h1>" +
-      '<p class="exp-meta">' + esc(recordGroupLabel(record) || "소속 미기록") + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p></div>" +
+      '<p class="exp-meta">' + clubBadge(record) + " · " + esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p></div>" +
       cardActionsHtml(record, true) + "</div>" +
-      QUESTIONS.map(function (item) {
-        return '<section class="detail-section qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + esc(cardAnswer(record, item[0])) + "</p></section>";
-      }).join("") +
+      storyHtml(record, "h2") +
       fileHtml + ownerLink +
-      "</article>";
+      "</article>" + recommendButtonsHtml(record);
   }
 
   function ownRecords() {
@@ -1366,8 +1560,7 @@
 
   function continueHref(record) {
     var title = String(record.title || "").trim();
-    var content = String(record.originalContent || "").trim();
-    if (!title || !content) return onceHref(record);
+    if (!title || !record.category || !record.year) return onceHref(record);
     return "#/trace?id=" + encodeURIComponent(record.recordId);
   }
 
@@ -1396,7 +1589,8 @@
   function archiveWhere(record) {
     var club = recordGroupLabel(record) || "소속 미기록";
     var year = String(record.year || "").trim();
-    return year ? club + " · " + year : club;
+    var text = year ? club + " · " + year : club;
+    return record.anonymous === true && record.visibility !== "private" ? text + " · 익명" : text;
   }
 
   function archiveActions(record) {
@@ -1410,8 +1604,26 @@
       actionLink("#/passport?id=" + id, "공개 관리"),
       '<button type="button" class="btn btn-line" data-archive-delete="' + id + '">삭제하기</button>'
     ];
+    if (record.visibility !== "private") manage.splice(1, 0, '<button type="button" class="btn btn-line" data-archive-anon="' + id + '">' + (record.anonymous === true ? "닉네임 표시로 바꾸기" : "익명으로 바꾸기") + "</button>");
     return '<div class="archive-main-slot">' + primary + "</div>" +
       '<details class="record-manage"><summary>기록 관리</summary><div class="record-manage-actions">' + manage.join("") + "</div></details>";
+  }
+
+  function toggleAnonymous(recordId) {
+    var record = findRecord(recordId);
+    if (!record || record.authorId !== currentUser().authorId || record.visibility === "private" || state.recordsMode !== "ok") return;
+    var next = record.anonymous !== true;
+    var question = next
+      ? "익명으로 바꿀까요? 다른 사람에게 작성자가 '익명'으로 보이고, 첨부파일 공유는 꺼져요."
+      : "익명을 풀까요? 다른 사람에게 닉네임이 보여요.";
+    if (!window.confirm(question)) return;
+    var snap = cloneRecord(record);
+    record.anonymous = next;
+    if (next) record.fileShareConsent = false;
+    record.updatedAt = new Date().toISOString();
+    if (!persistRecords()) { restoreRecord(record, snap); return; }
+    archiveNotice = next ? "익명으로 바꿨어요." : "닉네임 표시로 바꿨어요.";
+    render();
   }
 
   function archiveCard(record, params) {
@@ -1441,7 +1653,7 @@
     return '<article class="exp-card archive-card">' +
       '<a class="exp-tab" href="' + archiveQuery(params, { tab: "saved", cat: normCategory(record.category) }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title || "제목 미기록") + "</a>" +
-      '<p class="exp-meta">' + esc(record.year || "연도 미기록") + " · " + esc(recordGroupLabel(record) || "소속 미기록") + "</p>" +
+      '<p class="exp-meta">' + esc(record.year || "연도 미기록") + " · " + clubBadge(record) + "</p>" +
       '<p class="exp-meta">저장 ' + esc(formatDate(item.savedAt)) + "</p>" +
       '<div class="archive-actions">' +
       reactionHtml(record) + '<button type="button" class="btn btn-line" data-bookmark="' + esc(record.recordId) + '">북마크 취소</button></div></article>';
@@ -1650,6 +1862,7 @@
     user = user || currentUser();
     if (!record || !user.authorId) return false;
     if (record.authorId === user.authorId) return true;
+    if (record.anonymous === true && !isAdmin(user)) return false;
     return record.fileShareConsent === true && record.shareConsent === true && record.authorVerified === true &&
       record.status === "approved" && record.held !== true && canUseService(user) && canView(record, user);
   }
@@ -1691,7 +1904,7 @@
     return tags.length ? tags.map(function (tag) { return "#" + tag; }).join(" ") : "미기록";
   }
 
-  // V5: 미리보기에서 적지 않은 선택 항목은 빼고, 세 질문은 네모 라벨로 구분한다.
+  // 미리보기: 상세 화면과 같은 ①②③ 구조로 보여 준다.
   // scope === "passport"(공개 요청 전 마지막 단계)는 원본까지 모두, 그 외에는 공개 카드 모양 그대로.
   function previewBlocks(record) {
     var bits = [
@@ -1702,30 +1915,36 @@
     return '<article class="paper-doc detail-card"><span class="exp-tab">' + esc(categoryLabel(record) || "유형 미기록") + "</span>" +
       "<h1>" + esc(record.title || "제목 없음") + "</h1>" +
       '<p class="exp-meta">' + esc(bits.join(" · ")) + "</p>" +
-      QUESTIONS.map(function (item) {
-        var text = traceComparable(answerText(record, item[0]));
-        return '<section class="detail-section qa-block"><h2 class="qa-label">' + item[2] + "</h2><p>" + (text ? esc(cardPhrase(text)) : "미작성") + "</p></section>";
-      }).join("") + "</article>";
+      storyHtml(record, "h2") + "</article>";
   }
 
   function previewFromFields(record, fields) {
     var copy = cloneRecord(record);
-    QUESTIONS.forEach(function (item) { copy[item[0]] = fields[item[0]]; });
-    if (!fields.action) copy.situation = "";
+    Object.keys(fields).forEach(function (key) { copy[key] = fields[key]; });
+    copy.difficulty = "";
+    copy.situation = "";
     return previewBlocks(copy);
   }
 
-  // V4: 세 질문 모두 필수. 이전 기록은 '상황'에만 적힌 내용도 '어떤 활동' 답으로 인정한다.
-  function traceComplete(fields) {
+  // 필수: 활동 개요, 문제 1의 내용·해결, 다시 한다면. '배운 점'이 있는 예전 기록은 개요와 문제 내용만 본다.
+  function traceRequired(fields) {
     fields = fields || {};
-    return QUESTIONS.every(function (item) { return !!traceComparable(answerText(fields, item[0])); });
+    var first = (fields.problems && fields.problems.length ? fields.problems[0] : problemsOf(fields)[0]) || {};
+    var need = [answerText(fields, "action"), first.what || traceComparable(fields.difficulty)];
+    if (!traceComparable(fields.lesson)) need.push(first.how, fields.nextTime);
+    return { need: need.length, done: need.filter(function (value) { return !!traceComparable(value); }).length };
+  }
+  function traceComplete(fields) {
+    var state = traceRequired(fields);
+    return state.done === state.need;
   }
   function syncTraceRequired(form) {
     if (!form) return;
-    var fields = traceFields(form);
-    var n = QUESTIONS.filter(function (item) { return !!traceComparable(fields[item[0]]); }).length;
-    document.getElementById("trace-next").disabled = n !== QUESTIONS.length;
-    document.getElementById("trace-progress").textContent = "필수 질문 " + n + "/" + QUESTIONS.length + " 작성 완료";
+    var state = traceRequired(traceFields(form));
+    document.getElementById("trace-next").disabled = state.done !== state.need;
+    document.getElementById("trace-progress").textContent = "필수 항목 " + state.done + "/" + state.need + " 작성 완료";
+    var add = document.getElementById("trace-add-problem");
+    if (add) add.hidden = form.querySelectorAll(".problem").length >= PROBLEM_MAX;
   }
   function filledRow(label, value) {
     value = String(value || "").trim();
@@ -1743,6 +1962,71 @@
       return infoRow(item[1], esc(values[item[0]]));
     }).join("") || filledRow("활동 내용", record.originalContent);
   }
+  function traceBox(name, label, value, placeholder, opts) {
+    opts = opts || {};
+    var id = "trace-q-" + name;
+    var mark = opts.req ? ' <span class="req">필수</span>' : ' <span class="opt">선택</span>';
+    var control = opts.line
+      ? '<input type="text" id="' + id + '" name="' + name + '" maxlength="200" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '">'
+      : '<textarea id="' + id + '" name="' + name + '" maxlength="4000" rows="' + (opts.rows || 3) + '" placeholder="' + esc(placeholder) + '">' + esc(value) + "</textarea>";
+    return '<div class="t-field"><label for="' + id + '">' + label + mark + "</label>" + control + "</div>";
+  }
+  function problemBlockHtml(problem, index) {
+    var first = index === 0;
+    return '<fieldset class="problem"><legend>문제 ' + (index + 1) + "</legend>" +
+      (first ? "" : '<button type="button" class="file-x problem-x" data-remove-problem aria-label="이 문제 삭제">×</button>') +
+      '<p class="t-label">문제 유형 <small>여러 개 고를 수 있어요</small></p><div class="tag-pick" role="group" aria-label="문제 유형">' +
+      PROBLEM_TAGS.map(function (tag) {
+        return '<label class="tag-chip"><input type="checkbox" data-tag value="' + esc(tag) + '"' + (problem.tags.indexOf(tag) !== -1 ? " checked" : "") + "><span>" + esc(tag) + "</span></label>";
+      }).join("") + "</div>" +
+      PROBLEM_FIELDS.map(function (field) {
+        var mark = first && field[0] !== "result" ? ' <span class="req">필수</span>' : "";
+        return '<label class="t-field"><span>' + field[1] + mark + '</span><textarea data-field="' + field[0] + '" maxlength="2000" rows="2" placeholder="' + esc(field[2]) + '">' + esc(problem[field[0]]) + "</textarea></label>";
+      }).join("") + "</fieldset>";
+  }
+  function emptyProblem() { return { tags: [], what: "", how: "", result: "" }; }
+  function addProblem() {
+    var list = document.getElementById("trace-problems");
+    var count = list.querySelectorAll(".problem").length;
+    if (count >= PROBLEM_MAX) return;
+    list.insertAdjacentHTML("beforeend", problemBlockHtml(emptyProblem(), count));
+    syncTraceRequired(document.getElementById("trace-form"));
+  }
+  function removeProblem(button) {
+    var box = button.closest(".problem");
+    var written = Array.prototype.some.call(box.querySelectorAll("textarea"), function (t) { return t.value.trim(); });
+    if (written && !window.confirm("이 문제에 적은 내용을 지울까요?")) return;
+    box.parentNode.removeChild(box);
+    Array.prototype.forEach.call(document.querySelectorAll("#trace-problems .problem legend"), function (legend, i) {
+      legend.textContent = "문제 " + (i + 1);
+    });
+    syncTraceRequired(document.getElementById("trace-form"));
+  }
+  function traceFormHtml(record) {
+    var problems = problemsOf(record);
+    if (!problems.length) problems = [emptyProblem()];
+    var overview = answerText(record, "action");
+    var missing = isAiMissingHint(overview);
+    return '<section class="q-block"><h2>① 활동 한눈에 <span class="q-tag is-ai">첨부파일이 있으면 PIP이 채워요</span></h2>' +
+      traceBox("action", "활동 개요", missing ? "" : overview, "ex. 팀원 4명과 장흥군의 인구·주거 현황을 조사하고, 노후주택과 문학 자원을 잇는 ‘문학 창작 플랫폼’ 정책을 제안함.", { req: true, rows: 4 }) +
+      '<p class="ai-missing" id="trace-missing-action"' + (missing ? "" : " hidden") + ">" + esc(AI_MISSING_HINT) + "</p>" +
+      traceBox("summary", "자료 핵심 요약 <small>3줄 이내</small>", textOf(record, "summary"), "ex. 빈집 비율과 문학관 방문객 수를 근거로 창작 거주 공간을 제안한 12쪽 보고서.", { rows: 3 }) +
+      traceBox("myRole", "내 역할", textOf(record, "myRole"), "ex. 자료 조사 담당, 발표", { line: true }) +
+      traceBox("period", "기간·인원", textOf(record, "period"), "ex. 2025년 3~5월, 4명", { line: true }) +
+      traceBox("output", "결과물", textOf(record, "output"), "ex. 정책 제안서와 발표 자료, 교내 공모전 우수상", { line: true }) +
+      "</section>" +
+      '<section class="q-block"><h2>② 과정에서 부딪힌 문제 <span class="q-tag">직접 작성</span></h2>' +
+      '<div id="trace-problems">' + problems.slice(0, PROBLEM_MAX).map(problemBlockHtml).join("") + "</div>" +
+      '<button type="button" class="btn btn-line" id="trace-add-problem">+ 문제 추가 (최대 3개)</button>' +
+      '<p class="pip-followup" id="trace-follow-difficulty" hidden></p></section>' +
+      '<section class="q-block"><h2>③ 다음 사람에게 <span class="q-tag">직접 작성</span></h2>' +
+      traceBox("nextTime", "다시 한다면 이렇게 할 거예요", textOf(record, "nextTime"), "ex. 첫 주에 군청 담당 부서부터 확인하고, 조사 항목을 나눠 맡을 거예요.", { req: !textOf(record, "lesson") }) +
+      (textOf(record, "lesson") ? traceBox("lesson", "배운 점 (예전에 쓴 내용)", textOf(record, "lesson"), "") : "") +
+      traceBox("resources", "도움 된 자료·도구·연락처", textOf(record, "resources"), "ex. 국가통계포털(KOSIS), 장흥군청 인구정책팀 대표 번호", {}) +
+      '<p class="field-hint">다른 사람의 개인 연락처는 본인 동의 없이 적지 마세요.</p>' +
+      '<p class="pip-followup" id="trace-follow-lesson" hidden></p></section>';
+  }
+
   function renderTrace(params) {
     var root = document.getElementById("trace-root");
     var id = params.get("id") || "";
@@ -1771,19 +2055,9 @@
       (String(record.originalContent || "").trim() ? '<div class="info-row is-content"><strong>활동 내용</strong><p>' + esc(record.originalContent) + "</p></div>" : "") +
       traceFilesHtml(record) +
       '</article><div class="flow-card">' +
-      "<h2>경험 돌아보기</h2><p>왼쪽 기록을 참고하여 세 질문에 모두 답해 주세요.</p>" +
+      "<h2>경험 돌아보기</h2><p>다음 사람이 같은 일을 한다고 생각하고 적어 주세요.</p>" +
       traceAiHtml(record) +
-      QUESTIONS.map(function (item, index) {
-        var exId = "trace-ex-" + item[0];
-        var examples = TRACE_EXAMPLES[record.groupId ? "club" : "personal"] || QUESTION_EXAMPLES;
-        var stored = answerText(record, item[0]);
-        var missing = isAiMissingHint(stored);
-        return '<div class="q-block"><h2><label for="trace-q-' + item[0] + '"><span class="q-num">' + String(index + 1).padStart(2, "0") + "</span>" + item[1] + ' <span class="req">필수</span></label></h2>' +
-          '<p class="q-example" id="' + exId + '">' + esc(examples[item[0]]) + "</p>" +
-          '<textarea id="trace-q-' + item[0] + '" name="' + item[0] + '" maxlength="4000" aria-describedby="' + exId + '">' + esc(missing ? "" : stored) + "</textarea>" +
-          '<p class="ai-missing" id="trace-missing-' + item[0] + '"' + (missing ? "" : " hidden") + ">" + esc(AI_MISSING_HINT) + "</p>" +
-          '<p class="pip-followup" id="trace-follow-' + item[0] + '" hidden></p></div>';
-      }).join("") +
+      traceFormHtml(record) +
       "</div></div>" +
       '<p id="trace-progress" class="muted" aria-live="polite"></p><p id="trace-status" role="status"></p>' +
       '<div class="trace-actions"><button type="button" class="btn btn-line" id="trace-back">← 이전 단계</button>' +
@@ -1808,9 +2082,11 @@
   // AI 초안: 1단계에서 동의한 기록은 2단계에 들어오면 비어 있는 칸만 자동으로 채운다.
   var traceAiJobs = {};
   function traceAiReady() { return typeof window.PINFINITE_AI_DRAFT === "function"; }
-  function traceAiConsent(record) { return record.attachmentAiConsent === true || record.aiConsent === true; }
+  // AI는 첨부파일이 있고 동의한 기록만 부른다.
+  function traceAiConsent(record) { return (record.attachmentAiConsent === true || record.aiConsent === true) && storedFiles(record).length > 0; }
   function traceAiHtml() {
-    return '<div class="ai-draft" id="trace-ai"><p class="ai-note" id="trace-ai-note" role="status"></p><p class="field-hint" id="trace-ai-skipped" role="status" hidden></p></div>';
+    return '<div class="ai-draft" id="trace-ai"><div class="ai-line"><img class="ai-pip" id="trace-ai-pip" src="assets/pip-ask.png" alt="" hidden><p class="ai-note" id="trace-ai-note" role="status"></p></div>' +
+      '<button type="button" class="btn btn-line" id="trace-ai-retry" hidden>다시 시도</button><p class="field-hint" id="trace-ai-skipped" role="status" hidden></p></div>';
   }
   // AI에 보낼 첨부파일: 최대 3개, 합계 12MB
   var AI_MAX_FILES = 3;
@@ -1864,13 +2140,50 @@
     });
   }
 
+  // 기다리는 화면: 문구를 2.5초마다 바꾸고, 30초가 지나면 안내, 90초가 지나면 중단한다.
+  var AI_WAIT_STEPS = ["파일 읽는 중…", "내용 정리하는 중…", "빈 칸 채우는 중…"];
+  var AI_STEP_MS = 2500;
+  var AI_SLOW_MS = 30000;
+  var AI_TIMEOUT_MS = 90000;
+  var AI_FAIL_TEXT = "정리에 실패했어요. 다시 시도하거나 직접 작성해 주세요.";
+  var aiWaitTimer = null;
+
+  function aiWaiting(on) {
+    var pip = document.getElementById("trace-ai-pip");
+    var retry = document.getElementById("trace-ai-retry");
+    window.clearInterval(aiWaitTimer);
+    if (pip) pip.hidden = !on;
+    if (retry) retry.hidden = true;
+  }
+  function aiWaitStart(job) {
+    aiWaiting(true);
+    function paint() {
+      var note = document.getElementById("trace-ai-note");
+      if (!note) { window.clearInterval(aiWaitTimer); return; }
+      var passed = Date.now() - job.started;
+      var next = passed >= AI_SLOW_MS
+        ? "조금 오래 걸리고 있어요. 잠시만 기다려 주세요."
+        : AI_WAIT_STEPS[Math.floor(passed / AI_STEP_MS) % AI_WAIT_STEPS.length];
+      if (note.textContent !== next) note.textContent = next;
+    }
+    paint();
+    aiWaitTimer = window.setInterval(paint, 500);
+  }
+  function aiWithTimeout(work) {
+    return new Promise(function (resolve, reject) {
+      var timer = window.setTimeout(function () { reject(new Error("timeout")); }, AI_TIMEOUT_MS);
+      work.then(function (value) { window.clearTimeout(timer); resolve(value); },
+        function (err) { window.clearTimeout(timer); reject(err); });
+    });
+  }
+
   function runTraceAi() {
     var form = document.getElementById("trace-form");
     var record = form ? findRecord(form.getAttribute("data-id")) : null;
     var note = document.getElementById("trace-ai-note");
     if (!record || !note || !traceAiReady() || !traceAiConsent(record) || !canRecord()) return;
-    var empty = QUESTIONS.some(function (item) { return !form.elements[item[0]].value.trim(); });
-    if (!empty) return;
+    var written = traceFields(form);
+    if (written.action && written.problems[0] && written.problems[0].what && (written.nextTime || written.lesson)) return;
     var id = record.recordId;
     var payload = {
       title: record.title || "", category: categoryLabel(record), year: String(record.year || ""),
@@ -1881,47 +2194,50 @@
     // 화면이 다시 그려져도 같은 내용으로 두 번 부르지 않는다.
     var key = currentUser().authorId + "|" + id + "|" + JSON.stringify(payload) + "|" + plan.send.map(function (f) { return f.fileId; }).join();
     if (!traceAiJobs[key]) {
-      traceAiJobs[key] = aiLoadFiles(record, plan.send).then(function (loaded) {
+      var work = aiLoadFiles(record, plan.send).then(function (loaded) {
         if (loaded.files.length) payload.files = loaded.files;
         return window.PINFINITE_AI_DRAFT(payload).then(function (out) {
           if (!out) throw new Error("empty draft");
           return { out: out, failed: loaded.failed };
         });
-      }).catch(function (err) { delete traceAiJobs[key]; throw err; });
+      });
+      var made = { started: Date.now() };
+      // 실패하거나 시간이 넘으면 남은 작업을 지워서 다시 시도할 수 있게 한다.
+      made.promise = aiWithTimeout(work).catch(function (err) {
+        if (traceAiJobs[key] === made) delete traceAiJobs[key];
+        throw err;
+      });
+      traceAiJobs[key] = made;
     }
-    note.textContent = plan.send.length ? "PIP이 첨부파일을 읽는 중이에요… (30초쯤 걸릴 수 있어요)" : "PIP이 정리하는 중이에요…";
+    var job = traceAiJobs[key];
+    aiWaitStart(job);
     function current() {
       var now = document.getElementById("trace-form");
       return now && now.getAttribute("data-id") === id ? now : null;
     }
-    var failText = "AI 요약을 불러오지 못했어요. 직접 작성해 주세요.";
-    traceAiJobs[key].then(function (result) {
+    job.promise.then(function (result) {
       var now = current();
       if (!now) return;
+      aiWaiting(false);
       var out = result.out;
-      var filled = 0;
-      var drafted = true;
-      QUESTIONS.forEach(function (item) {
-        var box = now.elements[item[0]];
-        var text = String(out[item[0]] || "").trim();
-        var follow = document.getElementById("trace-follow-" + item[0]);
-        var ask = out.followups && String(out.followups[item[0]] || "").trim();
-        var missing = !text || isAiMissingHint(text);
-        if (box && !box.value.trim() && !missing) { box.value = cardPhrase(text); filled += 1; }
-        var missNote = document.getElementById("trace-missing-" + item[0]);
-        if (missNote) missNote.hidden = !(box && !String(box.value || "").trim() && missing);
+      var filled = 0, asked = 0;
+      var box = now.elements.action;
+      var text = String(out.action || "").trim();
+      var missing = !text || isAiMissingHint(text);
+      if (box && !box.value.trim() && !missing) { box.value = cardPhrase(text); filled += 1; }
+      var missNote = document.getElementById("trace-missing-action");
+      if (missNote) missNote.hidden = !(box && !box.value.trim() && missing);
+      // 팔로업: 어려움 → ②, 배운 점 → ③ 아래에 질문으로만 보여 준다. 대신 써 주지 않는다.
+      ["difficulty", "lesson"].forEach(function (key) {
+        var follow = document.getElementById("trace-follow-" + key);
+        var ask = out.followups && String(out.followups[key] || "").trim();
         if (!follow) return;
-        if (ask) {
-          follow.hidden = false;
-          follow.textContent = "PIP: " + ask;
-        } else {
-          follow.hidden = true;
-          follow.textContent = "";
-        }
+        follow.hidden = !ask;
+        follow.textContent = ask ? "PIP: " + ask : "";
+        if (ask) asked += 1;
       });
       syncTraceRequired(now);
-      document.getElementById("trace-ai-note").textContent = !drafted ? failText : (filled ? "PIP이 빈 칸을 채웠어요. 내용을 확인하고 고쳐 주세요." : "");
-      if (!drafted) delete traceAiJobs[key];
+      document.getElementById("trace-ai-note").textContent = filled ? "PIP이 활동 개요를 채웠어요. 내용을 확인하고 고쳐 주세요." : (asked ? "PIP이 ②·③ 아래에 질문을 남겼어요." : "");
       var lines = [];
       var skipped = Array.isArray(out.skipped) ? out.skipped.filter(Boolean) : [];
       if (skipped.length) lines.push(skipped.join(", ") + " 파일은 형식 때문에 읽지 못했어요");
@@ -1931,7 +2247,10 @@
       small.hidden = !lines.length;
       small.textContent = lines.join(" · ");
     }).catch(function () {
-      if (current()) document.getElementById("trace-ai-note").textContent = failText;
+      if (!current()) return;
+      aiWaiting(false);
+      document.getElementById("trace-ai-note").textContent = AI_FAIL_TEXT;
+      document.getElementById("trace-ai-retry").hidden = false;
     });
   }
 
@@ -1958,19 +2277,18 @@
       record.category ? categoryLabel(record) : "",
       year
     ].filter(Boolean);
-    var qa = QUESTIONS.map(function (item, index) {
-      var answer = traceComparable(answerText(record, item[0]));
-      if (!answer) return "";
-      return '<div class="sum-qa"><h3><span class="q-num">' + String(index + 1).padStart(2, "0") + "</span>" + esc(item[1]) + "</h3><p>" + esc(answer) + "</p></div>";
-    }).join("");
     return '<section class="sum-block"><h2>기본 활동 정보</h2><p class="sum-title">' + esc(record.title || "제목 없음") + "</p>" +
       '<p class="sum-meta">' + esc(facts.join(" · ")) + "</p></section>" +
-      (qa ? '<section class="sum-block"><h2>경험 정리</h2>' + qa + "</section>" : "") +
-      (record.entryMode === "direct" ? "" : '<details class="file-fold"><summary>첨부파일 &gt;</summary>' + passportFilesHtml(record) + "</details>");
+      '<section class="sum-block"><h2>경험 정리</h2>' + storyHtml(record, "h3") + "</section>" +
+      (!storedFiles(record).length && record.entryMode === "direct" ? "" : '<details class="file-fold"><summary>첨부파일 &gt;</summary>' + passportFilesHtml(record) + "</details>");
   }
 
+  function passportFinalLabel(visibility, record) {
+    return visibility === "private" ? "기록 완료하기" : (visibility === "club" && !heldByAdmin(record) ? "동아리에 공개하기" : "공개 검토 요청하기");
+  }
   function passportScopeNote(record, visibility) {
-    if (visibility === "club") return "관리자가 승인한 뒤 " + (recordGroupLabel(record) || "이 동아리") + " 소속 계정만 이 기록을 볼 수 있습니다.";
+    if (visibility === "club" && heldByAdmin(record)) return "관리자가 승인한 뒤 " + (recordGroupLabel(record) || "이 동아리") + " 소속 계정에게 보여요.";
+    if (visibility === "club") return "바로 공개돼요. " + (recordGroupLabel(record) || "이 동아리") + " 소속 계정만 볼 수 있어요.";
     if (visibility === "department") return "관리자가 승인한 뒤 행정학과 구성원이 라이브러리에서 볼 수 있습니다.";
     return "작성자만 이 기록을 볼 수 있습니다.";
   }
@@ -1992,7 +2310,8 @@
     if (passportNotice && passportNotice.id === record.recordId) {
       var doneCopy = {
         private: "소중한 경험 하나를 남겼어요!",
-        club: "동아리 공개 검토를 요청했어요!",
+        club: "동아리원에게 공개했어요!",
+        clubReview: "동아리 공개 검토를 요청했어요!",
         department: "공개 검토 요청이 완료되었어요!"
       };
       root.innerHTML = '<div class="flow">' + stepperHtml(3, record.recordId) +
@@ -2010,9 +2329,10 @@
     var shareOn = draft ? draft.shareConsent === true : record.shareConsent === true;
     var rightsOn = draft ? draft.rightsConfirmed === true : record.rightsConfirmed === true;
     var hasFiles = storedFiles(record).length > 0;
+    var anonOn = draft ? draft.anonymous === true : record.anonymous === true;
     var fileShareOn = draft ? draft.fileShareConsent === true : record.fileShareConsent === true;
     var clubAllowed = !!record.groupId;
-    var finalLabel = visibility === "private" ? "기록 완료하기" : "공개 검토 요청하기";
+    var finalLabel = passportFinalLabel(visibility, record);
     var ready = traceComplete(record) && authorOn && (visibility === "private" || (shareOn && rightsOn)) && (visibility !== "club" || clubAllowed);
     root.innerHTML = '<div class="flow">' + stepperHtml(3, record.recordId) +
       '<div class="flow-head-row"><div><p class="badge">P-PASSPORT</p><h1 class="script flow-title" lang="en">Pass it forward.</h1><p>나의 경험을 확인하고 공유 방법을 선택해 보세요.</p></div>' +
@@ -2022,16 +2342,23 @@
       esc(phaseLabel(record)) + '</p><a class="btn btn-line" href="#/trace?id=' +
       esc(record.recordId) + '">수정하기</a></div>' + passportSummaryHtml(record) +
       '</article><aside class="flow-card"><h2>작성자 확인</h2><label class="check"><input type="checkbox" name="authorVerified"' +
-      (authorOn ? " checked" : "") + '><span>경험카드 내용을 확인했습니다.</span></label><h2>공개 범위</h2><div class="choice-list">' +
+      (authorOn ? " checked" : "") + '><span>경험카드 내용을 확인했습니다.</span></label><h2>공개 범위</h2>' +
+      (heldByAdmin(record) ? '<p class="review-note">관리자가 공개를 중단했던 기록이에요. 내용을 고친 뒤 다시 요청해 주세요. 동아리 공개도 관리자 검토를 거쳐요.' + (record.reviewComment ? "<br>중단 사유: " + esc(record.reviewComment) : "") + "</p>" : "") +
+      '<div class="choice-list">' +
       '<label><input type="radio" name="visibility" value="private"' + (visibility === "private" ? " checked" : "") + "><span>나만 보기</span></label>" +
       '<label><input type="radio" name="visibility" value="club"' + (visibility === "club" ? " checked" : "") + (clubAllowed ? "" : " disabled") +
       "><span>해당 동아리원에게만 공개" + (clubAllowed ? ' <span class="club-only">(' + esc(clubShortLabel(record.groupId) || recordGroupLabel(record)) + "만)</span>" : " <small class=\"muted\">소속 동아리가 없습니다</small>") + "</span></label>" +
       '<label><input type="radio" name="visibility" value="department"' + (visibility === "department" ? " checked" : "") + "><span>행정학과 전체</span></label></div>" +
+      '<p class="field-hint scope-tip">학과 전체 공개를 고르면 동아리에 속하지 않은 학우도 볼 수 있어요. 익명으로도 공유할 수 있어요.</p>' +
       '<p class="field-hint" id="passport-scope-note">' + esc(passportScopeNote(record, visibility)) + "</p>" +
       '<div id="passport-consents"' + (visibility === "private" ? " hidden" : "") + ">" +
+      '<fieldset class="member-choice name-choice"><legend>작성자 표시</legend>' +
+      '<label><input type="radio" name="nameMode" value="nick"' + (anonOn ? "" : " checked") + "> 닉네임 표시</label>" +
+      '<label><input type="radio" name="nameMode" value="anon"' + (anonOn ? " checked" : "") + "> 익명</label></fieldset>" +
+      '<p class="field-hint scope-tip" id="passport-anon-note"' + (anonOn ? "" : " hidden") + '>익명으로 공개하면 첨부파일은 공유되지 않아요. 파일도 함께 나누고 싶다면 닉네임 공개를 선택해 주세요.</p>' +
       '<label class="check"><input type="checkbox" name="shareConsent"' + (shareOn ? " checked" : "") + "><span>선택한 범위에 자료를 공유하는 것에 동의합니다.</span></label>" +
       '<label class="check"><input type="checkbox" name="rightsConfirmed"' + (rightsOn ? " checked" : "") + "><span>개인정보 및 저작권 문제를 확인했습니다.</span></label>" +
-      (hasFiles ? '<label class="check"><input type="checkbox" name="fileShareConsent"' + (fileShareOn ? " checked" : "") + '><span>첨부파일도 함께 공유합니다. <small class="muted">(선택) 동의하면 열람할 수 있는 학생이 로그인 후 내려받을 수 있어요.</small></span></label>' : "") +
+      (hasFiles ? '<label class="check" id="passport-file-share"' + (anonOn ? " hidden" : "") + '><input type="checkbox" name="fileShareConsent"' + (fileShareOn ? " checked" : "") + '><span>첨부파일도 함께 공유합니다. <small class="muted">(선택) 동의하면 열람할 수 있는 학생이 로그인 후 내려받을 수 있어요.</small></span></label>' : "") +
       "</div>" +
       "</aside></div>" +
       '<p id="passport-status" role="status">'+(!traceComplete(record)?'P-TRACE에서 필수항목을 작성해 주세요.':'')+'</p>' +
@@ -2049,7 +2376,7 @@
       record.authorVerified === true &&
       record.shareConsent === true &&
       record.rightsConfirmed === true &&
-      (record.visibility === "department" || record.visibility === "club") &&
+      (record.visibility === "department" || (record.visibility === "club" && record.needsReview === true)) &&
       record.status === "pending";
   }
 
@@ -2062,7 +2389,7 @@
       return isClubActivityRecord(record) &&
         record.status === "returned" &&
         record.reviewAction !== "unpublish" &&
-        (record.visibility === "department" || record.visibility === "club") &&
+        (record.visibility === "department" || record.needsReview === true) &&
         record.shareConsent === true &&
         record.authorVerified === true;
     }).sort(byUpdated);
@@ -2075,17 +2402,11 @@
   }
 
   function clubSharedRecords() {
-    return state.records.filter(function (record) {
-      return isClubActivityRecord(record) &&
-        record.visibility === "club" &&
-        record.status === "approved" &&
-        record.shareConsent === true &&
-        record.authorVerified === true;
-    }).sort(byUpdated);
+    return state.records.filter(isClubShared).sort(byUpdated);
   }
 
   function reviewBucket(tab) {
-    if (tab === "approved") return publicRecords();
+    if (tab === "approved") return sharedRecords();
     if (tab === "returned") return returnedReviewRecords();
     if (tab === "unpublished") return unpublishedRecords();
     return reviewQueue();
@@ -2107,7 +2428,8 @@
     if (record.reviewAction === "unpublish") return "공개 중단";
     if (record.status === "returned") return "수정 요청";
     if (record.status === "approved" && record.visibility === "department") return "승인 완료";
-    if (record.status === "pending") return "검토 대기";
+    if (isClubShared(record)) return "동아리 공개";
+    if (record.status === "pending") return record.needsReview === true ? "검토 대기 (공개 중단 이력)" : "검토 대기";
     return STATUS_LABEL[record.status] || record.status || "미기록";
   }
 
@@ -2116,6 +2438,7 @@
       record.updatedAt, record.authorVerified, record.shareConsent, record.rightsConfirmed,
       record.visibility, record.status, record.reviewAction, record.title, record.situation,
       record.difficulty, record.action, record.lesson, record.source, record.groupName,
+      JSON.stringify(record.problems || []), record.summary, record.myRole, record.period, record.output, record.nextTime, record.resources, record.anonymous,
       record.year, record.category
     ].join("\u001f");
   }
@@ -2145,11 +2468,11 @@
   function adminCanOpen(record) {
     if (!record) return false;
     if (canApprove(record)) return true;
-    if (isLibraryVisible(record)) return true;
+    if (canUnpublish(record)) return true;
     if (record.reviewAction === "unpublish") return true;
     return record.status === "returned" &&
       record.reviewAction !== "unpublish" &&
-      record.visibility === "department" &&
+      (record.visibility === "department" || record.needsReview === true) &&
       record.shareConsent === true &&
       record.authorVerified === true;
   }
@@ -2197,11 +2520,11 @@
     var approveHtml = queue.length
       ? queue.map(noticeCardHtml).join("")
       : '<p class="empty">지금 승인할 경험카드가 없어요.</p>';
-    var recent = publicRecords();
+    var recent = sharedRecords();
     var recentHtml = recent.length
       ? '<ul class="studio-links">' + recent.map(function (record) {
         return '<li><a href="#/card/' + esc(record.recordId) + '"><strong>' + esc(record.title || "제목 없음") +
-          "</strong></a><small>" + esc(authorLabel(record)) + " · " +
+          "</strong></a><small>" + esc(shareScopeLabel(record)) + " · " + esc(authorLabel(record)) + " · " +
           esc(formatDate(record.reviewedAt || record.updatedAt)) + "</small>" +
           '<button type="button" class="btn btn-line unpublish-btn" data-unpublish="' + esc(record.recordId) + '">공개 중단</button></li>';
       }).join("") + "</ul>"
@@ -2239,7 +2562,7 @@
     var record = findRecord(id);
     if (!record || !adminCanOpen(record)) {
       return '<a class="back-link" href="#/studio/review">← 검토 목록</a><article class="review-card"><h1>검토 대상이 아닙니다.</h1>' +
-        "<p>나만 보기 기록과 동아리 내부 공유는 학과 공개 검토 화면에 열지 않습니다. 원본 파일과 비공개 링크도 보여 주지 않습니다.</p></article>";
+        "<p>나만 보기 기록은 검토 화면에서 열지 않습니다. 원본 파일과 비공개 링크도 보여 주지 않습니다.</p></article>";
     }
     var facts = [
       ["자료 번호", record.recordId],
@@ -2248,16 +2571,13 @@
       ["활동 단체", recordGroupLabel(record) || "소속 미기록"],
       ["활동연도", record.year],
       ["활동 유형", categoryLabel(record)],
-      ["어떤 활동", answerText(record, "action")],
-      ["어려움", record.difficulty],
-      ["배운 점", record.lesson],
       ["검색 태그", (record.tags || []).join(", ")],
       ["공개 가능한 자료 출처", record.source],
       ["작성일", formatDate(record.createdAt)],
       ["최종 수정일", formatDate(record.updatedAt)]
     ].map(function (item) {
       return '<div class="review-fact"><h2>' + item[0] + "</h2><p>" + esc(fieldText(item[1])) + "</p></div>";
-    }).join("");
+    }).join("") + storyHtml(record, "h2");
     var student = "<h2>작성자 확인 상태</h2><ul class=\"plain-list\">" +
       "<li>작성자 확인: " + (record.authorVerified === true ? "완료" : "미완료") + "</li>" +
       "<li>공개 동의: " + (record.shareConsent === true ? "유지" : "없음") + "</li>" +
@@ -2270,13 +2590,13 @@
       ? '<p class="review-note">이전 검토 의견: ' + esc(record.reviewComment) + "</p>"
       : "";
     var form = "";
-    if (canApprove(record) || isLibraryVisible(record)) {
+    if (canApprove(record) || canUnpublish(record)) {
       var checks = canApprove(record)
         ? '<fieldset><legend>검토 항목</legend>' +
           '<label class="check"><input type="checkbox" name="consent"><span>작성자의 공개 동의를 확인했습니다.</span></label>' +
           '<label class="check"><input type="checkbox" name="rights"><span>개인정보 및 저작권 관련 내용을 검토했습니다.</span></label>' +
           '<label class="check"><input type="checkbox" name="source"><span>공개되는 내용과 자료 출처를 확인했습니다.</span></label>' +
-          '<label class="check"><input type="checkbox" name="fit"><span>학과 구성원이 활용하기에 적절한 내용인지 검토했습니다.</span></label></fieldset>'
+          '<label class="check"><input type="checkbox" name="fit"><span>' + (record.visibility === "club" ? "동아리원" : "학과 구성원") + '이 활용하기에 적절한 내용인지 검토했습니다.</span></label></fieldset>'
         : "";
       var buttons = canApprove(record)
         ? '<button type="button" class="btn btn-blue" id="review-approve" data-admin-action="approve" data-id="' + esc(record.recordId) + '" disabled>공개 승인하기</button>' +
@@ -2356,7 +2676,7 @@
       if (!canApprove(stored)) return fail("검토 대기 자료만 수정 요청할 수 있습니다.");
       if (!comment) return fail("사유를 입력해 주세요.");
     } else if (action === "unpublish") {
-      if (!isLibraryVisible(stored)) return fail("학과에 공개된 자료만 공개를 중단할 수 있습니다.");
+      if (!canUnpublish(stored)) return fail("공개 중인 자료만 공개를 중단할 수 있습니다.");
       if (!comment) return fail("사유를 입력해 주세요.");
     } else {
       return fail("처리할 수 없는 요청입니다.");
@@ -2375,6 +2695,7 @@
       record.status = "approved";
       record.reviewAction = "approve";
       record.reviewReason = "";
+      delete record.needsReview;
     } else if (action === "return") {
       record.status = "returned";
       record.reviewAction = "return";
@@ -2383,6 +2704,8 @@
       record.status = "returned";
       record.reviewAction = "unpublish";
       record.reviewReason = comment;
+      record.needsReview = true;
+      record.passportDraft = null;
     }
     if (!persistRecords()) {
       restoreRecord(record, snap);
@@ -2429,10 +2752,9 @@
 
   function noticeCardHtml(record) {
     return '<article class="notice-card"><h3>' + esc(record.title || "제목 없음") + "</h3><p>" +
-      esc(recordGroupLabel(record) || "동아리") + " · " + esc(record.year || "") + " · " + esc(authorLabel(record)) + "</p>" +
-      "<p><strong>활동내역</strong><br>" + esc(fieldText(answerText(record, "action"))) + "</p>" +
-      "<p><strong>어려움</strong><br>" + esc(fieldText(record.difficulty)) + "</p>" +
-      "<p><strong>배운 점</strong><br>" + esc(fieldText(record.lesson)) + "</p>" +
+      esc(recordGroupLabel(record) || "동아리") + " · " + esc(record.year || "") + " · " + esc(authorLabel(record)) + " · " + esc(shareScopeLabel(record)) + "</p>" +
+      (record.needsReview === true ? '<p class="review-note">공개 중단 후 다시 요청한 기록이에요.' + (record.reviewComment ? " 이전 사유: " + esc(record.reviewComment) : "") + "</p>" : "") +
+      storyHtml(record, "h4") +
       '<div class="notice-actions"><button type="button" class="btn btn-blue" data-notice-action="approve" data-id="' + esc(record.recordId) + '">승인</button>' +
       '<button type="button" class="btn btn-line" data-notice-action="return" data-id="' + esc(record.recordId) + '">반려</button></div></article>';
   }
@@ -2442,7 +2764,7 @@
   function unpublishRecord(recordId) {
     if (!isAdmin() || state.recordsMode !== "ok" || state.logsMode !== "ok") return;
     var record = findRecord(recordId);
-    if (!record || !isLibraryVisible(record)) return;
+    if (!record || !canUnpublish(record)) return;
     var reason = window.prompt("‘" + (record.title || "제목 없음") + "’ 공개를 중단할게요.\n작성자에게 보여 줄 사유를 적어 주세요.");
     if (reason === null) return;
     reason = reason.trim().slice(0, 1000);
@@ -2456,6 +2778,8 @@
     record.reviewAction = "unpublish";
     record.status = "returned";
     record.fileShareConsent = false;
+    record.needsReview = true;
+    record.passportDraft = null;
     record.updatedAt = now;
     persistRecords();
     state.logs.push({
@@ -2484,6 +2808,7 @@
       record.status = "approved";
       record.reviewAction = "approve";
       record.reviewReason = "";
+      delete record.needsReview;
     } else {
       record.fileShareConsent = false;
       record.status = "returned";
@@ -2561,21 +2886,58 @@
     if (form) form.hidden = false;
   }
 
-  function renderOnceFiles(record) {
-    var list = document.getElementById("once-file-list");
-    var form = document.getElementById("once-form");
-    var kept = record && Array.isArray(record.attachments) ? record.attachments.filter(function (item) {
+  // ----- 1단계 첨부: 끌어다 놓기 -----
+  var oncePicked = [];                       // 아직 저장하지 않은 파일
+  var ONCE_MAX_FILES = 3;
+  var ONCE_MAX_BYTES = 12 * 1024 * 1024;
+  var ONCE_TYPES = /\.(pdf|ppt|pptx|doc|docx|hwpx|png|jpg|jpeg|gif|webp)$/i;
+
+  function onceRecord() {
+    var record = findRecord(parseRoute().params.get("id") || "");
+    return record && record.authorId === currentUser().authorId ? record : null;
+  }
+  function onceKept(record) {
+    return record && Array.isArray(record.attachments) ? record.attachments.filter(function (item) {
       return onceRemoved.indexOf(item.fileId) === -1;
     }) : [];
-    var pending = form && form.elements.files ? Array.prototype.slice.call(form.elements.files.files || []) : [];
-    var html = kept.map(function (item) {
+  }
+  function onceDropError(lines) {
+    var box = document.getElementById("once-drop-error");
+    if (!box) return;
+    box.hidden = !lines.length;
+    box.innerHTML = lines.map(esc).join("<br>");
+  }
+  function addOnceFiles(list) {
+    var record = onceRecord();
+    var current = onceKept(record).concat(oncePicked);
+    var total = current.reduce(function (sum, f) { return sum + (Number(f.size) || 0); }, 0);
+    var count = current.length;
+    var errors = [];
+    Array.prototype.forEach.call(list || [], function (file) {
+      var name = file.name || "파일";
+      if (/\.hwp$/i.test(name)) errors.push(name + ": HWP는 올릴 수 없어요. HWPX나 PDF로 저장해 주세요.");
+      else if (!ONCE_TYPES.test(name)) errors.push(name + ": 지원하지 않는 형식이에요.");
+      else if (!file.size) errors.push(name + ": 빈 파일이거나 폴더예요.");
+      else if (file.size > FILE_LIMIT) errors.push(name + ": 8MB를 넘어요.");
+      else if (oncePicked.some(function (f) { return f.name === name && f.size === file.size; })) errors.push(name + ": 이미 골랐어요.");
+      else if (count >= ONCE_MAX_FILES) errors.push(name + ": 파일은 최대 " + ONCE_MAX_FILES + "개까지예요.");
+      else if (total + file.size > ONCE_MAX_BYTES) errors.push(name + ": 합계 12MB를 넘어요.");
+      else { oncePicked.push(file); count += 1; total += file.size; }
+    });
+    renderOnceFiles(record);
+    onceDropError(errors);
+  }
+  function renderOnceFiles(record) {
+    var list = document.getElementById("once-file-list");
+    var html = onceKept(record).map(function (item) {
       var status = item.stored ? "서버에 보관됨" : ("보관되지 않음" + (item.note ? " · " + item.note : ""));
-      return "<li><span>" + esc(item.name) + '</span> <span class="muted">' + esc(status) + "</span>" +
-        (item.stored ? ' <button type="button" class="text-btn" data-open-file="' + esc(item.fileId) + '">열기</button>' : "") +
-        ' <button type="button" class="text-btn" data-drop-file="' + esc(item.fileId) + '">빼기</button></li>';
+      return '<li><span class="file-name">' + esc(item.name) + '</span><span class="muted">' + (item.size ? fileSizeText(item.size) + " · " : "") + esc(status) + "</span>" +
+        (item.stored ? '<button type="button" class="text-btn" data-open-file="' + esc(item.fileId) + '">열기</button>' : "") +
+        '<button type="button" class="file-x" data-drop-file="' + esc(item.fileId) + '" aria-label="' + esc(item.name) + ' 삭제">×</button></li>';
     }).join("");
-    html += pending.map(function (file) {
-      return "<li>" + esc(file.name) + ' <span class="muted">저장 전 · 분석하지 않음</span></li>';
+    html += oncePicked.map(function (file, index) {
+      return '<li><span class="file-name">' + esc(file.name) + '</span><span class="muted">' + fileSizeText(file.size) + " · 저장 전</span>" +
+        '<button type="button" class="file-x" data-drop-new="' + index + '" aria-label="' + esc(file.name) + ' 삭제">×</button></li>';
     }).join("");
     list.innerHTML = html;
     syncOnceAI(record);
@@ -2612,15 +2974,6 @@
       content: "ex.\n[활동 계기·목표] 동아리에서 지역 정책을 주제로 팀 프로젝트를 하기로 하고, 관심사가 비슷한 부원끼리 팀을 꾸림.\n[진행 과정] 팀원들끼리 매주 회의를 열어 주제를 상의한 결과, 장흥군의 인구소멸 문제를 다루기로 함. 역할을 나눠 지역 현황과 문화 자원을 조사함.\n[결과] 노후주택과 문학 자원을 연결한 ‘문학 창작 플랫폼’을 정책으로 제안하고, 동아리 발표회에서 공유함."
     }
   };
-  var TRACE_EXAMPLES = {
-    personal: QUESTION_EXAMPLES,
-    club: {
-      action: "ex. 동아리 팀원들과 매주 회의를 열어 장흥군 현황을 나눠 조사하고, 상의한 결과를 모아 ‘문학 창작 플랫폼’ 정책을 제안함.",
-      difficulty: "ex. 팀원마다 생각한 방향이 달라 주제를 하나로 정하기 어려웠고, 회의 시간을 맞추는 것도 쉽지 않았음.",
-      lesson: "ex. 처음에 역할과 회의 규칙을 정해 두면 팀 프로젝트가 훨씬 수월해짐을 배움."
-    }
-  };
-
   function onceMode(route) {
     var mode = route.params.get("mode");
     return mode === "direct" || mode === "template" ? mode : "material";
@@ -2674,24 +3027,50 @@
     var group = onceGroup(form,findRecord(parseRoute().params.get("id") || ""));
     form.elements.groupName.value = group ? (group.groupName || "") : "";
   }
+  // AI 활용 동의는 첨부파일이 있을 때만 보여 준다.
   function syncOnceAI(record) {
     var form = document.getElementById("once-form");
-    var kept = (record && record.attachments || []).some(function(f) {return f.stored && onceRemoved.indexOf(f.fileId) === -1;});
-    var pending = Array.from(form.elements.files.files || []).some(function(f){return f.size <= FILE_LIMIT;});
-    var fileAi = document.getElementById("once-ai-wrap");
-    if (fileAi) fileAi.hidden = true;
-    if (!(kept || pending)) form.elements.aiConsent.checked = false;
+    var has = onceKept(record).some(function (f) { return f.stored; }) || oncePicked.length > 0;
+    var wrap = document.getElementById("once-text-ai-wrap");
+    if (wrap) wrap.hidden = !has;
+    if (!has && form.elements.contentAiConsent) form.elements.contentAiConsent.checked = false;
   }
-  function selectedContentMode(form) {
-    var picked = form && form.querySelector('input[name="contentMode"]:checked');
-    return picked ? picked.value : "";
-  }
-  function applyContentPanels(form) {
-    var mode = selectedContentMode(form);
-    var write = document.getElementById("once-write-panel");
-    var file = document.getElementById("once-file-panel");
-    if (write) write.hidden = mode !== "write";
-    if (file) file.hidden = mode !== "file";
+  function bindOnceDrop() {
+    var zone = document.getElementById("once-drop");
+    var input = document.getElementById("once-form").elements.files;
+    function hasFiles(event) {
+      return Array.prototype.indexOf.call((event.dataTransfer && event.dataTransfer.types) || [], "Files") !== -1;
+    }
+    zone.addEventListener("click", function (event) { if (event.target !== input) input.click(); });
+    zone.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); input.click(); }
+    });
+    input.addEventListener("change", function () { addOnceFiles(input.files); input.value = ""; });
+    ["dragenter", "dragover"].forEach(function (name) {
+      zone.addEventListener(name, function (event) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        zone.classList.add("is-over");
+      });
+    });
+    zone.addEventListener("dragleave", function (event) {
+      if (!zone.contains(event.relatedTarget)) zone.classList.remove("is-over");
+    });
+    zone.addEventListener("drop", function (event) {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      zone.classList.remove("is-over");
+      addOnceFiles(event.dataTransfer.files);
+    });
+    // 박스 밖에 잘못 놓아도 브라우저가 파일을 열지 않게 막는다. (다른 화면의 파일 입력칸은 그대로 둔다.)
+    ["dragover", "drop"].forEach(function (name) {
+      window.addEventListener(name, function (event) {
+        if (!hasFiles(event) || zone.contains(event.target) || (event.target && event.target.type === "file")) return;
+        event.preventDefault();
+        if (name === "dragover") event.dataTransfer.dropEffect = "none";
+      });
+    });
   }
   function renderOnce() {
     updateUserUi();
@@ -2732,6 +3111,8 @@
     if (key === onceRouteKey) return;
     onceRouteKey = key;
     onceRemoved = [];
+    oncePicked = [];
+    onceDropError([]);
     form.reset();
     var auth = readClubAuth();
     var scope = !id || (owner && record.groupId) || (auth && auth.clubId) ? "club" : onceScope(route, owner ? record : null);
@@ -2740,29 +3121,10 @@
       return;
     }
     document.getElementById("activity-template").hidden = true;
-    document.getElementById("once-content-wrap").hidden = false;
     document.getElementById("once-extra").hidden = true;
-    var filePanel = document.getElementById("once-file-panel");
-    var fileField = document.getElementById("once-file-field");
-    if (fileField && filePanel && fileField.parentNode !== filePanel) filePanel.appendChild(fileField);
-    var textAi = document.getElementById("once-text-ai-wrap");
-    textAi.hidden = false;
-    var extra = document.getElementById("once-extra");
-    if (textAi && extra && textAi.nextSibling !== extra) extra.parentNode.insertBefore(textAi, extra);
     form.elements.contentAiConsent.checked = !!(owner && (record.aiConsent === true || record.attachmentAiConsent === true));
-    var contentPick = owner && record.entryMode === "material" ? "file" : (owner ? "write" : "");
-    Array.prototype.forEach.call(form.querySelectorAll('input[name="contentMode"]'), function (el) {
-      el.checked = el.value === contentPick;
-    });
-    applyContentPanels(form);
     var examples = ONCE_EXAMPLES[scope] || ONCE_EXAMPLES.personal;
     form.elements.title.placeholder = examples.title;
-    form.elements.originalContent.placeholder = examples.content;
-    var contentReq = document.querySelector("#once-content-wrap .req, #once-content-wrap .opt");
-    if (contentReq) {
-      contentReq.className = mode === "material" ? "opt" : "req";
-      contentReq.textContent = mode === "material" ? "선택" : "필수";
-    }
     form.elements.year.placeholder = "ex. " + new Date().getFullYear();
     var me = currentUser().authorId;
     var groups = [];
@@ -2811,24 +3173,15 @@
       form.elements.year.value = record.year || "";
       form.elements.category.value = record.category || "";
       form.elements.documentType.value = record.documentType || "";
-      form.elements.originalContent.value = record.originalContent || "";
       form.elements.source.value = record.source || "";
       form.elements.externalLink.value = record.externalLink || "";
       form.elements.tags.value = (record.tags || []).join(", ");
-      form.elements.aiConsent.checked = record.attachmentAiConsent === true && (record.attachments || []).filter(function(f){return f.stored;}).every(function(f){return (record.attachmentAiFileIds || []).indexOf(f.fileId)!==-1;});
       lead.textContent = "저장된 활동 정보를 고칩니다. 저장해도 같은 기록 번호가 유지됩니다.";
       submit.textContent = "다음 단계로";
       hint.textContent = "";
-    } else if (mode === "template") {
-      form.elements.documentType.value = "P∞INFINITE 양식";
-      lead.textContent = "P∞INFINITE 양식에 맞춰 적으면, 이어서 경험 정리로 갑니다. 새 기록은 비공개 초안입니다.";
-      hint.textContent = "";
-    } else if (mode === "direct") {
-      form.elements.documentType.value = "직접 작성";
-      lead.textContent = "활동 정보를 먼저 남긴 뒤, 세 가지 질문으로 경험을 정리합니다. 새 기록은 비공개 초안입니다.";
-      hint.textContent = "";
     } else {
-      lead.textContent = "보고서나 자료를 첨부하세요. 현재 파일 내용은 분석하지 않습니다.";
+      form.elements.documentType.value = mode === "template" ? "P∞INFINITE 양식" : "직접 작성";
+      lead.textContent = "활동의 기본 정보를 남기고, 자료가 있으면 첨부해 주세요. 내용은 다음 단계에서 정리해요. 새 기록은 나만 보는 초안이에요.";
       hint.textContent = "";
     }
     hint.hidden = !hint.textContent;
@@ -2868,9 +3221,7 @@
     }
     if (!canRecord()) return;
     clearInvalid(form);
-    var contentMode = selectedContentMode(form);
     var title = form.elements.title.value.trim();
-    var content = contentMode === "write" ? form.elements.originalContent.value.trim() : "";
     var year = form.elements.year.value.trim();
     var messages = [];
     var existingForAuthors = findRecord(parseRoute().params.get("id") || "");
@@ -2894,17 +3245,6 @@
     var keptFiles = existingForAuthors && Array.isArray(existingForAuthors.attachments) ? existingForAuthors.attachments.filter(function (item) {
       return onceRemoved.indexOf(item.fileId) === -1;
     }) : [];
-    var pickedFiles = contentMode === "file" && form.elements.files && form.elements.files.files ? form.elements.files.files.length : 0;
-    if (!contentMode) {
-      messages.push("활동 내용은 직접 작성하기 또는 파일 첨부하기 중 하나를 선택해 주세요.");
-    } else if (contentMode === "write" && !content) {
-      messages.push("활동 내용을 입력해 주세요.");
-      form.elements.originalContent.classList.add("is-invalid");
-    } else if (contentMode === "file" && !keptFiles.length && !pickedFiles) {
-      messages.push("활동 내용으로 사용할 파일을 첨부해 주세요.");
-      if (form.elements.files) form.elements.files.classList.add("is-invalid");
-    }
-    if (content.length > 4000) messages.push("활동 내용은 4000자 이내로 작성해 주세요.");
     if (!existingForAuthors && (!selectedGroup || !selectedGroup.groupId)) messages.push("인증한 소속 동아리가 없습니다. 기록 화면에서 다시 인증해 주세요.");
     if (existingForAuthors && !isClubActivityRecord(existingForAuthors)) messages.push("너울, WHY NOT, 행아웃 활동 기록만 수정할 수 있습니다. 저장된 내용은 삭제하지 않았습니다.");
     if (!form.elements.category.value) {
@@ -2947,25 +3287,22 @@
     submit.disabled = true;
     if (draftBtn) draftBtn.disabled = true;
     var recordId = existing ? existing.recordId : nextRecordId();
-    if (contentMode === "write" && existing && Array.isArray(existing.attachments)) {
-      existing.attachments.forEach(function (file) {
-        if (file && file.fileId && onceRemoved.indexOf(file.fileId) === -1) onceRemoved.push(file.fileId);
-      });
-    }
-    var files = contentMode === "file" ? Array.prototype.slice.call((form.elements.files && form.elements.files.files) || []) : [];
+    var files = oncePicked.slice();
     Promise.all(files.map(function (file) { return storeAttachment(recordId, file); })).then(function (added) {
       var group = selectedGroup;
       var tags = existing ? (existing.tags || []).slice() : [];
       var source = existing ? (existing.source || "") : "";
       var externalLink = existing ? (existing.externalLink || "") : "";
       var now = new Date().toISOString();
-      var kept = contentMode === "file" ? keptFiles : [];
       var aiOn = form.elements.contentAiConsent.checked === true;
-      var attachments = contentMode === "file" ? kept.concat(added) : [];
-      var attachmentAiConsent = contentMode === "file" && aiOn && attachments.some(function (file) { return file.stored; });
+      var attachments = keptFiles.concat(added);
+      // 예전에 직접 작성한 내용은 그대로 둔다.
+      var content = existing ? (existing.originalContent || "") : "";
+      var filesChanged = !!(added.length || onceRemoved.length);
+      var attachmentAiConsent = aiOn && attachments.some(function (file) { return file.stored; });
       var attachmentAiFileIds = attachmentAiConsent ? attachments.filter(function (file) { return file.stored; }).map(function (file) { return file.fileId; }) : [];
-      var docType = contentMode === "file" ? "활동보고서" : "직접 작성";
-      var entryMode = contentMode === "file" ? "material" : "direct";
+      var docType = existing && !filesChanged ? (existing.documentType || "") : (attachments.length ? "활동보고서" : "직접 작성");
+      var entryMode = existing && !filesChanged ? (existing.entryMode || "") : (attachments.length ? "material" : "direct");
       var prior = existing ? cloneRecord(existing) : null;
       function cleanupNewFiles(){added.filter(function(f){return f.stored;}).forEach(function(f){deleteStoredFile(recordId,f.fileId);});}
       function cleanupRemovedFiles(){onceRemoved.forEach(function(fileId){deleteStoredFile(recordId,fileId);});}
@@ -3007,6 +3344,8 @@
         }
         cleanupRemovedFiles();
         onceRemoved = [];
+        oncePicked = [];
+        onceRouteKey = "";
         onceSavedId = existing.recordId;
         var keptNote = "임시저장했습니다. 이 화면에서 이어서 작성할 수 있습니다.";
         if (reset) keptNote += " 내용이 바뀌어 공개 상태는 비공개 초안으로 되돌아갔습니다.";
@@ -3051,6 +3390,8 @@
           unlockOnce();
           return;
         }
+        oncePicked = [];
+        onceRouteKey = "";
         onceSavedId = created.recordId;
         var createdNote = "임시저장했습니다. 이 화면에서 이어서 작성할 수 있습니다.";
         var failedNew = added.filter(function (file) { return !file.stored; });
@@ -3066,8 +3407,16 @@
 
   function traceFields(form) {
     var fields = {};
-    QUESTIONS.forEach(function (item) {
-      fields[item[0]] = form.elements[item[0]].value.trim();
+    TEXT_KEYS.forEach(function (key) {
+      var el = form.elements[key];
+      fields[key] = el ? el.value.trim() : "";
+    });
+    fields.problems = Array.prototype.map.call(form.querySelectorAll(".problem"), function (box) {
+      function read(name) { return box.querySelector('[data-field="' + name + '"]').value.trim(); }
+      return {
+        tags: Array.prototype.filter.call(box.querySelectorAll("[data-tag]"), function (c) { return c.checked; }).map(function (c) { return c.value; }),
+        what: read("what"), how: read("how"), result: read("result")
+      };
     });
     return fields;
   }
@@ -3077,10 +3426,7 @@
     if (!form) return false;
     var record = findRecord(form.getAttribute("data-id"));
     if (!record) return false;
-    var fields = traceFields(form);
-    return QUESTIONS.some(function (item) {
-      return traceComparable(answerText(record, item[0])) !== traceComparable(fields[item[0]]);
-    });
+    return traceSnapshot(record) !== traceSnapshot(traceFields(form));
   }
 
   function commitTrace() {
@@ -3093,9 +3439,7 @@
       return false;
     }
     var fields = traceFields(form);
-    var changed = QUESTIONS.some(function (item) {
-      return traceComparable(answerText(record, item[0])) !== traceComparable(fields[item[0]]);
-    });
+    var changed = traceSnapshot(record) !== traceSnapshot(fields);
     if (!changed) {
       if (state.recordsMode !== "ok") {
         status.textContent = "서버에 기록을 저장하지 못했습니다.";
@@ -3113,11 +3457,16 @@
     }
     var snap = cloneRecord(record);
     var wasPublic = publicationActive(record);
-    QUESTIONS.forEach(function (item) {
-      var next = fields[item[0]];
-      if (!traceComparable(next) && isAiMissingHint(answerText(record, item[0]))) return;
-      record[item[0]] = next;
+    TEXT_KEYS.forEach(function (key) {
+      var next = fields[key];
+      if (key === "action" && !next && isAiMissingHint(answerText(record, key))) return;
+      if (!next && record[key] === undefined) return;
+      record[key] = next;
     });
+    record.problems = problemsOf({ problems: fields.problems });
+    // 예전 항목은 새 항목으로 옮겼으므로 비운다. (지운 내용이 데이터에 남지 않게)
+    record.difficulty = "";
+    record.situation = "";
     record.updatedAt = new Date().toISOString();
     var reset = false;
     if (wasPublic) {
@@ -3138,12 +3487,10 @@
 
   var openCardId = "";
   function cardModalHtml(record) {
-    return '<div class="modal-card-head"><p class="exp-meta">' + esc(recordGroupLabel(record) || "소속 미기록") + " · " +
+    return '<div class="modal-card-head"><p class="exp-meta">' + clubBadge(record) + " · " +
       esc(record.year || "연도 미기록") + " · " + esc(authorLabel(record)) + "</p>" + cardActionsHtml(record, true) + "</div>" +
       '<p class="meta-row"><span class="chip blue">' + esc(categoryLabel(record)) + "</span></p>" +
-      QUESTIONS.map(function (item) {
-        return '<section class="detail-section qa-block"><h3 class="qa-label">' + item[2] + "</h3><p>" + esc(cardAnswer(record, item[0])) + "</p></section>";
-      }).join("");
+      storyHtml(record, "h3") + recommendButtonsHtml(record);
   }
   function openCardModal(id) {
     var record = findRecord(id);
@@ -3214,13 +3561,23 @@
     return selected ? selected.value : "private";
   }
 
+  function passportAnon(form) {
+    var picked = form.querySelector('input[name="nameMode"]:checked');
+    return !!picked && picked.value === "anon";
+  }
+
   function syncPassport(form) {
     var visibility = passportChoice(form);
     var consents = document.getElementById("passport-consents");
     if (consents) consents.hidden = visibility === "private";
+    var anonNow = passportAnon(form);
+    var anonNote = document.getElementById("passport-anon-note");
+    var fileRow = document.getElementById("passport-file-share");
+    if (anonNote) anonNote.hidden = !anonNow;
+    if (fileRow) fileRow.hidden = anonNow;
     var button = document.getElementById("passport-final");
     if (!button) return;
-    button.textContent = visibility === "private" ? "기록 완료하기" : "공개 검토 요청하기";
+    button.textContent = passportFinalLabel(visibility, findRecord(form.getAttribute("data-id")));
     var scopeNote = document.getElementById("passport-scope-note");
     var scopeRecord = findRecord(form.getAttribute("data-id") || "");
     if (scopeNote && scopeRecord) scopeNote.textContent = passportScopeNote(scopeRecord, visibility);
@@ -3250,7 +3607,8 @@
     var verified = form.elements.authorVerified.checked === true;
     var share = form.elements.shareConsent.checked === true;
     var rights = form.elements.rightsConfirmed.checked === true;
-    var fileShare = !!(form.elements.fileShareConsent && form.elements.fileShareConsent.checked) && storedFiles(record).length > 0;
+    var anonymous = visibility !== "private" && passportAnon(form);
+    var fileShare = !anonymous && !!(form.elements.fileShareConsent && form.elements.fileShareConsent.checked) && storedFiles(record).length > 0;
     var clubInput = form.querySelector('input[value="club"]');
     if (finalSave) {
       if (!traceComplete(record)) {status.textContent="P-TRACE 필수항목을 먼저 작성해 주세요.";return false;}
@@ -3274,12 +3632,15 @@
         visibility: visibility,
         shareConsent: visibility === "private" ? false : share,
         rightsConfirmed: visibility === "private" ? false : rights,
-        fileShareConsent: visibility === "private" ? false : fileShare
+        fileShareConsent: visibility === "private" ? false : fileShare,
+        anonymous: anonymous
       };
     } else {
       record.passportDraft = null;
       record.authorVerified = true;
+      record.anonymous = anonymous;
       record.fileShareConsent = visibility !== "private" && fileShare;
+      if (heldByAdmin(record)) record.needsReview = true;
       record.reviewAction = "";
       if (visibility === "private") {
         record.shareConsent = false;
@@ -3290,7 +3651,8 @@
         record.shareConsent = true;
         record.rightsConfirmed = true;
         record.visibility = "club";
-        record.status = "pending";
+        // 동아리 공개는 검토 없이 바로. 단, 관리자가 중단했던 기록은 검토를 거친다.
+        record.status = heldByAdmin(record) ? "pending" : "approved";
       } else {
         record.shareConsent = true;
         record.rightsConfirmed = true;
@@ -3309,7 +3671,7 @@
       showSavedPopup(status.textContent);
       return true;
     }
-    passportNotice = { id: record.recordId, kind: visibility };
+    passportNotice = { id: record.recordId, kind: visibility === "club" && record.status === "pending" ? "clubReview" : visibility };
     render();
     return true;
   }
@@ -4523,7 +4885,7 @@
         faqId: "FAQ" + String(list.length + 1).padStart(2, "0"),
         category: row[0],
         question: row[1],
-        answer: row[2],
+        answer: FAQ_UPDATES[row[1]] || row[2],
         keywords: row[3].split(","),
         order: list.length + 1,
         publicationStatus: "published",
@@ -4536,9 +4898,25 @@
     });
     list.forEach(function (item) {
       if (item && item.question === "학과 공개를 요청하면 바로 공개되나요?" && String(item.answer || "").indexOf("동아리 공개") === -1) {
-        item.answer = "아니요. 나만 보기는 바로 저장되고, 동아리 공개와 학과 전체 공개는 관리자가 승인한 뒤에만 다른 사람에게 보입니다.";
+        item.answer = "나만 보기와 동아리원 공개는 바로 반영돼요. 학과 전체 공개는 관리자가 승인한 뒤에 다른 사람에게 보여요.";
         changed = true;
       }
+    });
+    if (updateFaqAnswers(list)) changed = true;
+    return changed;
+  }
+
+  var FAQ_UPDATES = {
+    "경험카드는 어떻게 작성하나요?": "RECORD에서 활동명·연도·유형을 적고, 자료가 있으면 파일을 첨부해요. 다음 단계에서 ① 활동 한눈에 ② 과정에서 부딪힌 문제와 해결 ③ 다음 사람에게 남길 말 순서로 정리한 뒤 공개 범위를 골라요.",
+    "P-ONCE와 P-TRACE는 무엇인가요?": "P-ONCE는 활동의 기본 정보와 자료를 등록하는 단계예요. P-TRACE는 활동 개요, 부딪힌 문제와 해결, 다시 한다면 할 일을 정리하는 단계예요.",
+    "P-PASSPORT에서는 무엇을 하나요?": "작성자 확인과 공개 범위를 정해요. 나만 보기, 우리 동아리(바로 공개), 행정학과 전체(관리자 승인 후 공개)를 고를 수 있고, 익명으로도 공유할 수 있어요.",
+    "참여할 만한 교내 활동은 어디서 찾나요?": "가천대학교 비교과 통합 플랫폼 WIND에서 교내 활동을 찾아볼 수 있어요. 활동 추천 페이지에서는 분야별 공모전과 대외활동도 연결해 드려요."
+  };
+  function updateFaqAnswers(list) {
+    var changed = false;
+    list.forEach(function (item) {
+      var next = item && FAQ_UPDATES[item.question];
+      if (next && item.answer !== next) { item.answer = next; changed = true; }
     });
     return changed;
   }
@@ -4550,7 +4928,7 @@
       ["기록 및 경험카드", "P-ONCE와 P-TRACE는 무엇인가요?", "P-ONCE는 활동 자료를 등록하는 단계입니다. P-TRACE는 그 경험을 네 가지 질문으로 정리하는 단계입니다.", "P-ONCE,P-TRACE"],
       ["공개 및 개인정보", "P-PASSPORT에서는 무엇을 하나요?", "작성자 확인과 공개 범위를 정합니다. 나만 보기, 우리 동아리, 행정학과 전체를 고를 수 있습니다. 학과 전체는 관리자의 승인 뒤에 라이브러리에 나타납니다.", "공개"],
       ["공개 및 개인정보", "기록을 다른 학생에게 공개하지 않아도 되나요?", "네. 새 기록은 비공개 초안이고, 나만 보기로 둘 수 있습니다.", "비공개"],
-      ["공개 및 개인정보", "학과 공개를 요청하면 바로 공개되나요?", "아니요. 나만 보기는 바로 저장되고, 동아리 공개와 학과 전체 공개는 관리자가 승인한 뒤에만 다른 사람에게 보입니다.", "검토,승인"],
+      ["공개 및 개인정보", "학과 공개를 요청하면 바로 공개되나요?", "나만 보기와 동아리원 공개는 바로 반영돼요. 학과 전체 공개는 관리자가 승인한 뒤에 다른 사람에게 보여요.", "검토,승인"],
       ["공개 및 개인정보", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "네. MY ARCHIVE의 기록 관리 → 공개 관리에서 ‘나만 보기’로 바꾸면 비공개가 됩니다.", "철회"],
       ["공개 및 개인정보", "첨부파일도 자동으로 공개되나요?", "아니요. 경험카드의 원본 파일은 자동으로 공개되지 않습니다. Q&A 첨부파일도 작성자가 따로 공개에 동의해야 다른 사람에게 보입니다.", "파일"],
       ["라이브러리", "다른 학생의 경험카드를 저장할 수 있나요?", "열람할 수 있는 카드에는 저장 표시를 남길 수 있습니다. 기록 관리는 MY ARCHIVE의 동아리 활동 기록에서 합니다.", "북마크"],
@@ -4567,7 +4945,7 @@
         faqId: "FAQ" + String(index + 1).padStart(2, "0"),
         category: row[0],
         question: row[1],
-        answer: row[2],
+        answer: FAQ_UPDATES[row[1]] || row[2],
         keywords: row[3].split(","),
         order: index + 1,
         publicationStatus: "published",
@@ -4757,7 +5135,7 @@
     var topic = interestTopic(question);
     if (topic) {
       var hits = topic.length ? sources.cards.filter(function (card) {
-        var hay = askCompact([card.title, card.category, (card.tags || []).join(" "), card.action, card.difficulty, card.lesson].join(" "));
+        var hay = askCompact([card.title, card.category, (card.tags || []).join(" "), storyText(card)].join(" "));
         return topic.some(function (word) { return hay.indexOf(askCompact(word)) !== -1; });
       }).slice(0, 3) : [];
       return {
@@ -4798,10 +5176,7 @@
         { text: item.title, weight: 8 },
         { text: (item.tags || []).join(" "), weight: 7 },
         { text: item.category, weight: 4 },
-        { text: item.situation, weight: 2 },
-        { text: item.difficulty, weight: 2 },
-        { text: item.action, weight: 2 },
-        { text: item.lesson, weight: 2 }
+        { text: storyText(item), weight: 2 }
       ], keywords);
       if (score >= 8) items.push({ type: "card", id: item.recordId, score: score, keywords: keywords, item: item });
     });
@@ -4831,7 +5206,7 @@
     var link = sourceHref ? "<a class=\"btn btn-line\" href=\"" + sourceHref + "\">원본 자료 보기</a>" : "";
     if (entry.type === "faq") {
       var wind = String(item.answer || "").indexOf("wind.gachon.ac.kr") !== -1
-        ? '<p><a class="btn btn-line" href="https://wind.gachon.ac.kr/" target="_blank" rel="noopener noreferrer">가천대 윈드 바로가기</a></p>'
+        ? '<p><a class="btn btn-line" href="https://wind.gachon.ac.kr/" target="_blank" rel="noopener noreferrer">가천대 윈드 바로가기</a> <a class="btn btn-line" href="#/recommend">활동 추천 페이지 보기</a></p>'
         : "";
       return "<section class=\"ask-source\"><p class=\"kicker\">FAQ</p><h3>" + esc(item.question) + "</h3><p class=\"ask-copy\">" + esc(item.answer) + "</p>" + wind + link + "</section>";
     }
@@ -4843,13 +5218,15 @@
         "<p class=\"ask-copy\">" + esc(item.content || "") + "</p>" +
         "<p>출처: " + esc(sourceBits.join(" · ") || "출처 이름 없음") + "</p>" + url + link + "</section>";
     }
-    var fields = [["situation", "상황"], ["difficulty", "어려움"], ["action", "행동"], ["lesson", "교훈"]];
+    var fields = [["활동 개요", answerText(item, "action")]].concat(problemsOf(item).map(function (p) {
+      return ["부딪힌 문제", [p.what, p.how].filter(Boolean).join(" → ")];
+    }), [["다시 한다면", item.nextTime], ["배운 점", item.lesson]]).filter(function (pair) { return traceComparable(pair[1]); });
     var matched = fields.filter(function (pair) {
-      return entry.keywords.some(function (word) { return askCompact(item[pair[0]]).indexOf(word) !== -1 && String(item[pair[0]] || "").trim(); });
+      return entry.keywords.some(function (word) { return askCompact(pair[1]).indexOf(word) !== -1; });
     });
-    if (!matched.length) matched = fields.filter(function (pair) { return String(item[pair[0]] || "").trim(); });
+    if (!matched.length) matched = fields;
     return "<section class=\"ask-source\"><p class=\"kicker\">LIBRARY · 학생 경험</p><h3>" + esc(item.title) + "</h3><p class=\"field-hint\">이 내용은 학생 개인의 경험이며 학과의 공식 행정지침이 아닙니다.</p>" +
-      matched.map(function (pair) { return "<p><strong>" + pair[1] + "</strong><br><span class=\"ask-copy\">" + esc(item[pair[0]]) + "</span></p>"; }).join("") +
+      matched.slice(0, 3).map(function (pair) { return "<p><strong>" + pair[0] + "</strong><br><span class=\"ask-copy\">" + esc(cardPhrase(pair[1])) + "</span></p>"; }).join("") +
       link + "</section>";
   }
 
@@ -4863,7 +5240,7 @@
         ? "<p>" + esc(result.topic) + "와 관련된 공개 경험카드입니다.</p>" + result.items.map(askSourceBlock).join("")
         : "<p>" + (result.topic ? "지금은 그 분야로 공개된 경험카드가 없어요." : "관심 있는 분야를 같이 말해 주세요. 예: 정책 제안에 관심 있어요.") + "</p>";
       return found +
-        "<p>비슷한 기록의 어려움과 배운 점을 보고, 다음에 해볼 방향을 정해 보면 좋아요.</p>" +
+        "<p>비슷한 기록에서 부딪힌 문제와 해결 방법을 보고, 다음에 해볼 방향을 정해 보면 좋아요.</p>" +
         '<p><a class="btn btn-line" href="https://wind.gachon.ac.kr/" target="_blank" rel="noopener noreferrer">가천대 윈드 바로가기</a></p>' +
         (result.items.length ? "" : askLeaveButton(question));
     }
@@ -5601,6 +5978,7 @@
     updateUserUi();
     document.title = route.title + " · P∞INFINITE";
     if (route.view === "home") renderHome();
+    if (route.view === "recommend") renderRecommend();
     if (route.view === "record") renderRecord();
     if (route.view === "auth") renderAuth(route);
     if (route.view === "clubs") renderClubs(route);
@@ -6207,25 +6585,26 @@
     });
 
     document.getElementById("once-form").addEventListener("change", function (event) {
-      if (event.target.name === "contentMode") applyContentPanels(this);
       if (event.target.name === "groupChoice" || event.target.name === "category") syncOnceChoices(this);
     });
     document.getElementById("once-form").elements.year.addEventListener("input", function () { syncYearHint(this, false); });
-    document.getElementById("once-form").elements.year.addEventListener("blur", function () { syncYearHint(this, true); });    document.getElementById("once-form").elements.files.addEventListener("change", function () {
-      this.form.elements.aiConsent.checked=false;
-      var route = parseRoute();
-      renderOnceFiles(findRecord(route.params.get("id") || ""));
-    });
+    document.getElementById("once-form").elements.year.addEventListener("blur", function () { syncYearHint(this, true); });    bindOnceDrop();
 
     document.getElementById("once-form").addEventListener("click", function (event) {
       var drop = event.target.closest("[data-drop-file]");
+      var dropNew = event.target.closest("[data-drop-new]");
       var open = event.target.closest("[data-open-file]");
       var route = parseRoute();
       var id = route.params.get("id") || "";
       if (drop) {
         onceRemoved.push(drop.getAttribute("data-drop-file"));
-        document.getElementById("once-form").elements.aiConsent.checked=false;
+        onceDropError([]);
         renderOnceFiles(findRecord(id));
+      }
+      if (dropNew) {
+        oncePicked.splice(Number(dropNew.getAttribute("data-drop-new")), 1);
+        onceDropError([]);
+        renderOnceFiles(onceRecord());
       }
       if (open && id) openStoredFile(id, open.getAttribute("data-open-file"));
     });
@@ -6234,6 +6613,10 @@
       var saveBtn = event.target.closest("#trace-save");
       var previewBtn = event.target.closest("#trace-preview");
       var nextBtn = event.target.closest("#trace-next");
+      if (event.target.closest("#trace-ai-retry")) { event.preventDefault(); runTraceAi(); return; }
+      if (event.target.closest("#trace-add-problem")) { event.preventDefault(); addProblem(); return; }
+      var removeButton = event.target.closest("[data-remove-problem]");
+      if (removeButton) { event.preventDefault(); removeProblem(removeButton); return; }
       if (saveBtn) {
         event.preventDefault();
         commitTrace();
@@ -6269,6 +6652,18 @@
     document.getElementById("trace-root").addEventListener("submit", function (event) {
       if (!event.target || event.target.id !== "trace-form") return;
       event.preventDefault();
+    });
+
+    // 홈 검색창: 라이브러리 검색 결과로. 비로그인은 로그인 뒤 이 주소로 돌아온다.
+    document.getElementById("home-search").addEventListener("submit", function (event) {
+      event.preventDefault();
+      location.hash = libraryQuery(new URLSearchParams(), { q: document.getElementById("home-q").value.trim() });
+    });
+
+    document.getElementById("recommend-root").addEventListener("click", function (event) {
+      var chip = event.target.closest("[data-interest]");
+      if (chip) { toggleInterest(chip.getAttribute("data-interest")); return; }
+      if (event.target.closest("[data-interest-reset]")) { interestNow = null; writeInterests(null); renderRecommend(); }
     });
 
     document.getElementById("card-modal-close").addEventListener("click", closePreview);
@@ -6336,6 +6731,8 @@
         holdRecord(hold.getAttribute("data-archive-hold"));
         return;
       }
+      var anonButton = event.target.closest("[data-archive-anon]");
+      if (anonButton) { toggleAnonymous(anonButton.getAttribute("data-archive-anon")); return; }
       var remove = event.target.closest("[data-archive-delete]");
       if (remove) {
         deleteOwnRecord(remove.getAttribute("data-archive-delete"));
@@ -6727,7 +7124,7 @@
     if (cloud.on && route.view === "auth" && /^(demo|verify|pending|approved)$/.test(route.auth || "")) return { redirect: user.authorId ? "#/" : "#/login" };
     if (cloud.on && user.authorId && route.view === "auth" && (route.auth === "login" || route.auth === "join" || !route.auth)) return { redirect: "#/" };
     // 실서비스: 비로그인은 HOME·ABOUT(+개인정보 보호 안내)만. 홈의 최근 공개 카드 3장은 눌러서 볼 수 있다.
-    if (route.view === "home" || route.view === "about" || route.view === "privacy" || route.view === "auth") return {};
+    if (route.view === "home" || route.view === "about" || route.view === "recommend" || route.view === "privacy" || route.view === "auth") return {};
     if (!user.authorId && route.view === "detail") {
       var guestId = decodeURIComponent(route.path.split("/")[2] || "");
       if (findRecord(guestId)) return {};
@@ -7741,7 +8138,9 @@
       c.from("club_members").select("club_id,joined_at").eq("user_id", uid),
       c.from("records").select("id,data").order("updated_at", { ascending: false }),
       c.from("bookmarks").select("record_id,saved_at").eq("user_id", uid),
-      c.from("reactions").select("user_id,record_id,created_at")
+      c.from("reactions").select("user_id,record_id,created_at"),
+      // 07_update.sql 전이면 함수가 없으므로, 실패해도 나머지는 보여 준다.
+      c.rpc("anonymous_cards").then(function (res) { return res.error ? { data: [] } : res; }, function () { return { data: [] }; })
     ]).then(function (results) {
       if (seq !== cloud.loadSeq) return null;
       results.forEach(function (res) { if (res.error) throw res.error; });
@@ -7765,6 +8164,18 @@
         data.recordId = row.id;
         cloud.snap[row.id] = canon(data);
         return data;
+      });
+      (results[5].data || []).forEach(function (row) {
+        if (cloud.snap[row.id]) return;           // 관리자처럼 원본을 이미 받은 경우
+        var data = row.card || {};
+        data.recordId = row.id;
+        data.authorId = "";
+        data.anonymous = true;
+        data.shareConsent = true;
+        data.authorVerified = true;
+        data.attachments = [];
+        cloud.snap[row.id] = canon(data);          // 다시 저장하지 않도록 함께 기억
+        state.records.push(data);
       });
       state.bookmarks = (results[3].data || []).map(function (row) {
         return { recordId: row.record_id, authorId: uid, savedAt: row.saved_at };
@@ -7800,6 +8211,7 @@
     state.records.forEach(function (record) { if (record && record.recordId) current[record.recordId] = record; });
     var jobs = [];
     Object.keys(current).forEach(function (id) {
+      if (current[id].anonymous === true && !current[id].authorId) return;   // 남의 익명 카드는 읽기 전용
       var text = canon(current[id]);
       if (!Object.prototype.hasOwnProperty.call(cloud.snap, id)) jobs.push({ kind: "insert", id: id, text: text });
       else if (cloud.snap[id] !== text) jobs.push({ kind: "update", id: id, text: text });
@@ -8067,6 +8479,8 @@
     }).catch(function (err) { cloudAuthAlert(cloudErrorText(err)); });
   }
 
+  var OPERATOR_EMAIL = "pipsmanager90@gmail.com";   // 관리자 운영 전용 계정
+
   function cloudSubmitAuth(form) {
     var submit = form.querySelector('button[type="submit"]');
     var next = safeNext(parseRoute().params.get("next")) || readSignup().next || "";
@@ -8138,7 +8552,7 @@
     if (!email || !password) { cloudAuthAlert("메일과 비밀번호를 입력해 주세요."); return; }
 
     if (form.id === "auth-signup") {
-      if (!/^[^@\s]+@gachon\.ac\.kr$/.test(email)) { cloudAuthAlert("가천대학교 메일(@gachon.ac.kr)로만 가입할 수 있어요."); return; }
+      if (email !== OPERATOR_EMAIL && !/^[^@\s]+@gachon\.ac\.kr$/.test(email)) { cloudAuthAlert("가천대학교 메일(@gachon.ac.kr)로만 가입할 수 있어요."); return; }
       if (password.length < 6) { cloudAuthAlert("비밀번호는 6자 이상으로 정해 주세요."); return; }
       if (password !== form.elements.password2.value) { cloudAuthAlert("비밀번호 확인이 일치하지 않아요."); return; }
       submit.disabled = true;

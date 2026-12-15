@@ -10,19 +10,25 @@ supabase/02_update.sql           : '해당 동아리원에게만 공개' 권한 
 supabase/03_update.sql           : 활동 유형 이름 수정, 동아리원만 기록 작성 (02 다음에 실행)
 supabase/07_update.sql           : 동아리 바로 공개, 익명 공개, 운영 계정 메일 예외 (01~05 다음에 실행, 06은 없어도 됨)
 trace-draft_요청서.md            : AI 함수(trace-draft) 담당자 전달용
+supabase/functions/trace-draft/  : AI 함수 코드 (Supabase 대시보드에 붙여넣고 Deploy)
+현재 캐시 버전: final30 (index.html의 ?v= 값, style.css·script.js를 고치면 올리기)
 
 [연결된 것]
 - 회원가입: 가천대 메일 → 6자리 인증번호 → 닉네임·동아리 (3단계) / 로그인: 메일 + 비밀번호
 - 경험 기록·첨부파일·저장·도움이 됐어요·관리자 운영기록: Supabase에 저장
 - 동아리 활동 기록: 동아리 비밀번호를 확인한 동아리원만 (처음 한 번)
-- AI 초안: Edge Function "trace-draft" (AI 활용에 동의한 기록만, 첨부파일은 최대 3개·합계 12MB까지 함께 전송)
+- PIP(AI): Edge Function "trace-draft", 로그인한 사용자만
+    · 빈칸 채우기 + '자료로 알아보기' Q&A: AI 활용에 동의하고 파일을 첨부한 기록만 (최대 3개·합계 12MB)
+    · 질문 받기 / 다듬기: 2단계에서 버튼을 누를 때 적은 글을 전송
+    · 모델이 바쁘면(429·503) 한 번 더 시도 후 gemini-3.5-flash-lite 사용
 - 비로그인: HOME·ABOUT·활동 추천, 홈의 최신 공개 카드 3장만
 - 공개: 동아리원 공개는 바로, 학과 전체 공개는 관리자 승인 / 익명 선택 가능
 - 공개 중단: 관리자가 동아리·학과 카드 모두 중단 가능. 중단된 카드는 동아리 공개도 검토 후 다시 공개
-- 활동 추천: 위비티·WIND 외부 링크 (주소는 script.js의 RECOMMEND_LINKS)
+- 활동 추천: 위비티는 분야별 외부 링크 (주소는 script.js의 RECOMMEND_LINKS)
+- 교내 활동: Edge Function "get-wind-programs"가 돌려주는 WIND 공고를 카드로 표시 (이 사이트는 읽기만 함)
 
 [아직 브라우저에만 저장되는 것]
-ASK PIP 대화, 자료 관리, 회원관리, 동아리 관리
+ASK PIP 대화, 자료 관리, 회원관리, 동아리 관리, 저장한 WIND 공고(MY ARCHIVE '저장' 탭에서 확인)
 
 [주의]
 - config.js의 키는 공개돼도 되는 Publishable key입니다. Secret key / service_role 키는 넣지 마세요.

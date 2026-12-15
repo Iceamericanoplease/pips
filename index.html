@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>P∞INFINITE</title>
-  <meta name="description" content="가천대학교 행정학과 학생들의 경험을 기록하고 잇는 지식 플랫폼 P∞INFINITE. 교육용 서비스.">
-  <link rel="stylesheet" href="style.css?v=final12">
+  <title>가천대학교 행정학과 동아리 경험 기록 서비스 P∞INFINITE</title>
+  <meta name="description" content="가천대학교 행정학과 동아리 경험 기록 서비스 P∞INFINITE. 학생들의 경험을 기록하고 잇는 교육용 지식 플랫폼.">
+  <link rel="stylesheet" href="style.css?v=final30">
 </head>
 <body>
   <a class="skip" href="#main">본문으로</a>
@@ -73,15 +73,22 @@
       <section id="view-home" class="view">
         <div class="hero">
           <div class="hero-copy">
-            <svg class="spark" viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M16 2 V9 M16 23 V30 M2 16 H9 M23 16 H30 M6 6 L11 11 M21 21 L26 26 M26 6 L21 11 M11 21 L6 26" fill="none" stroke="#292929" stroke-width="1.7" stroke-linecap="round"/>
-            </svg>
             <h1 class="hero-title" lang="en">
               <span class="script script-line">One Record,</span>
               <span class="script script-line mark"><span>Infinite Value.</span></span>
             </h1>
-            <p class="slogan-ko">하나의 기록, 무한한 가능성.</p>
-            <p class="lede">가천대학교 행정학과 학생들의 경험이 모여<br>더 큰 가치를 만듭니다.</p>
+            <p class="slogan-ko">가천대학교 행정학과 동아리의 경험과 노하우가 <br class="pc-br">기록되고, 쌓이고, 이어지는 곳</p>
+            <div class="hero-actions">
+              <a class="btn btn-yellow btn-block" href="#/record">경험 기록하기 <span aria-hidden="true">→</span></a>
+              <a class="btn btn-yellow btn-block" href="#/library">라이브러리 가기 <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+          <div class="hero-art">
+            <img src="assets/hero-archive.png" alt="노란 폴더에 자료를 담아 옮기는 PIP, 문서 보관함과 책, 바닥에 흩어진 기록">
+          </div>
+        </div>
+
+        <div class="hero-below">
             <form class="hero-search" id="home-search" role="search">
               <label class="sr-only" for="home-q">경험카드 검색</label>
               <input id="home-q" type="search" placeholder="어떤 활동을 준비하고 있나요?" autocomplete="off" enterkeyhint="search">
@@ -90,19 +97,9 @@
             <p class="hero-tags" aria-label="추천 태그">
               <a href="#/library/search?cat=공모전">#공모전</a>
               <a href="#/library/search?cat=대외활동">#대외활동</a>
-              <a href="#/library/search?ptag=홍보·모집">#홍보·모집</a>
-              <a href="#/library/search?ptag=섭외·협력">#섭외·협력</a>
-              <a href="#/library/search?ptag=예산">#예산</a>
-              <a href="#/library/search?ptag=일정">#일정</a>
+              <a href="#/library/search?cat=동아리%20자체%20활동">#동아리 자체 활동</a>
+              <a href="#/library/search?cat=학과%20주최%20및%20연계%20활동">#학과 주최 및 연계 활동</a>
             </p>
-            <div class="hero-actions">
-              <a class="btn btn-yellow btn-block" href="#/record">경험 기록하기 <span aria-hidden="true">→</span></a>
-              <a class="btn btn-line btn-block hero-sub" href="#/library">LIBRARY 둘러보기 <span aria-hidden="true">→</span></a>
-            </div>
-          </div>
-          <div class="hero-art">
-            <img src="assets/hero-archive.png" alt="노란 폴더에 자료를 담아 옮기는 PIP, 문서 보관함과 책, 바닥에 흩어진 기록">
-          </div>
         </div>
 
         <section class="band" aria-labelledby="recent-title">
@@ -117,59 +114,86 @@
       <section id="view-about" class="view" hidden>
         <header class="page-intro">
           <p class="kicker">ABOUT</p>
-          <h1>개인의 경험을 우리의 지식으로.</h1>
+          <h1>개인의 경험을 우리의 지식으로</h1>
           <p class="lede-lg">P∞INFINITE는 행정학과 학생들의 활동 경험을 쌓고 공유하는 지식 플랫폼입니다.</p>
         </header>
 
-        <div class="story-grid">
-          <article class="story">
-            <img src="assets/pip-gather.png" alt="">
-            <h2>흩어지면 다시 찾게 됩니다</h2>
-            <p>동아리 활동, 공모전, 대외활동 등 학우들의 경험은 개인의 폴더와 메신저에만 남아 있습니다. 전달하는 사람이 바뀌면 이전의 경험과 기록은 쌓이지 못하고, 다음 사람은 처음부터 다시 찾거나 새로 만들어야 합니다.</p>
-          </article>
-          <article class="story">
-            <img src="assets/pip-desk.png" alt="">
-            <h2>기록해야 지식이 됩니다</h2>
-            <p>PIP은 그 기록을 주워 모읍니다. 활동을 등록하고 어떤 문제를 어떻게 풀었는지, 다시 한다면 어떻게 할지 적으면 한 사람의 경험이 다음 사람이 펼쳐 볼 수 있는 카드가 됩니다.</p>
-          </article>
-          <article class="story">
-            <img src="assets/pip-handoff.png" alt="">
-            <h2>범위는 작성자가 정합니다</h2>
-            <p>작성한 기록은 기본적으로 비공개입니다. P-INFINITE 이용자 전체와 나눌지, 나만의 포트폴리오로 남길지는 작성자가 정합니다.</p>
-            <p>전체 공개를 선택한 기록은 검토를 거친 뒤 라이브러리에 올라갑니다.</p>
-          </article>
-        </div>
-
-        <article class="note-block">
-          <img src="assets/pip-rest.png" alt="">
-          <div>
-            <h2>적지 않으면 바닥에 남습니다</h2>
-            <p>경험이 대화로만 끝나면 그 안의 핵심 노하우는 금세 휘발됩니다. 남기려면 문서로 적어 두어야 합니다. 그래서 P∞INFINITE는 그 공백을 메우기 위해 기록을 같은 구조로 모읍니다.</p>
+        <section class="ab-section" aria-labelledby="ab-why-title">
+          <h2 class="ab-head" id="ab-why-title">왜 만들었나요</h2>
+          <div class="ab-why">
+            <article class="ab-card ab-why-card">
+              <img src="assets/pip-gather.png" alt="">
+              <div>
+                <h3>흩어지면 다시 찾게 됩니다</h3>
+                <p>학우들의 경험은 개인 폴더와 메신저에만 남아, 사람이 바뀌면 다음 사람은 처음부터 다시 시작해요.</p>
+              </div>
+            </article>
+            <article class="ab-card ab-why-card">
+              <img src="assets/pip-rest.png" alt="">
+              <div>
+                <h3>적지 않으면 바닥에 남습니다</h3>
+                <p>대화로만 끝난 경험은 핵심 노하우가 금세 사라져요. 남기려면 문서로 적어 두어야 해요.</p>
+              </div>
+            </article>
           </div>
-        </article>
+          <p class="ab-band">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>그래서 P∞INFINITE는 경험을 같은 틀로 기록하고, 다음 사람이 펼쳐 볼 수 있게 모읍니다.</span>
+          </p>
+        </section>
 
-        <ol class="step-grid about-steps" aria-label="경험이 지식으로 이어지는 방법">
-          <li>
-            <img src="assets/pip-desk.png" alt="">
-            <h3>남긴다</h3>
-            <p>활동명·연도·유형을 적고, 활동 자료가 있으면 파일을 끌어다 놓아요. 새 기록은 나만 보는 초안이에요.</p>
-          </li>
-          <li>
-            <img src="assets/pip-carry.png" alt="">
-            <h3>정리한다</h3>
-            <p>활동 한눈에, 과정에서 부딪힌 문제, 다음 사람에게 순서로 정리해요. 파일이 있고 AI 활용에 동의하면 PIP이 활동 개요를 먼저 채워요.</p>
-          </li>
-          <li>
-            <img src="assets/pip-handoff.png" alt="">
-            <h3>잇는다</h3>
-            <p>나만 보기, 동아리원, 행정학과 전체 중에서 공개 범위를 고르고, 원하면 익명으로 나눠요.</p>
-          </li>
-        </ol>
+        <section class="ab-section" aria-labelledby="ab-how-title">
+          <h2 class="ab-head" id="ab-how-title">어떻게 쓰나요</h2>
+          <ol class="step-grid about-steps" aria-label="경험이 지식으로 이어지는 방법">
+            <li class="ab-card">
+              <img src="assets/pip-desk.png" alt="">
+              <h3><span class="ab-num">01</span>남긴다</h3>
+              <p>활동명·연도·유형을 적고, 자료가 있으면 파일을 끌어다 놓아요. 새 기록은 나만 보는 초안이에요.</p>
+            </li>
+            <li class="ab-card">
+              <img src="assets/pip-carry.png" alt="">
+              <h3><span class="ab-num">02</span>정리한다</h3>
+              <p>활동 개요, 문제와 해결, 다음 사람을 위한 조언 순서로 정리해요. 파일이 있으면 PIP이 빈칸을 먼저 채워줘요.</p>
+            </li>
+            <li class="ab-card">
+              <img src="assets/pip-handoff.png" alt="">
+              <h3><span class="ab-num">03</span>잇는다</h3>
+              <p>나만 보기, 동아리원, 행정학과 전체 중에서 공개 범위를 고르고, 원하면 익명으로 나눠요.</p>
+            </li>
+          </ol>
+        </section>
+
+        <section class="ab-section" aria-labelledby="ab-rule-title">
+          <h2 class="ab-head" id="ab-rule-title">운영 원칙</h2>
+          <ul class="ab-rules">
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+              <div>
+                <h3>공개 범위는 작성자가 정해요</h3>
+                <p>모든 기록은 나만 보는 초안으로 시작하고, 누구와 나눌지는 작성자가 골라요.</p>
+              </div>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 20c0-3.4 2.8-5.6 6.2-5.6s6.2 2.2 6.2 5.6"/><path d="M15.5 5.3a3.4 3.4 0 0 1 0 6.4M17.6 14.8c2.2.7 3.6 2.6 3.6 5.2"/></svg>
+              <div>
+                <h3>동아리 공개는 바로, 학과 공개는 검토 후</h3>
+                <p>동아리원에게는 바로 공유되고, 행정학과 전체 공개는 운영 계정의 검토를 거쳐 라이브러리에 올라가요.</p>
+              </div>
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 2.8v5.4c0 4.6-3 8.1-7.5 9.8-4.5-1.7-7.5-5.2-7.5-9.8V5.8L12 3z"/><path d="M8.8 12l2.3 2.3 4.2-4.4"/></svg>
+              <div>
+                <h3>기록은 학생이, 검토는 운영 계정이</h3>
+                <p>운영 계정은 기록을 쓰지 않고, 공개 검토와 공개 중단만 맡아요.</p>
+              </div>
+            </li>
+          </ul>
+        </section>
 
         <section class="team-block" aria-labelledby="team-title">
           <h2 id="team-title">개발팀 PIPS!</h2>
-          <p>PIPS!는 가천대학교 행정학과의 지식 자산화를 위한 플랫폼을 만든 팀입니다. 서비스 이름은 P∞INFINITE, 공식 캐릭터는 학우들의 경험을 주워 모으는 ‘PIP’입니다.</p>
-          <p>이 웹사이트는 가천대학교 행정학과 수업에서 만든 교육용 서비스입니다. 가천대 메일로 가입·로그인하고, 누가 어떤 기록을 볼 수 있는지는 서버의 권한 규칙으로 관리합니다. AI 활용에 동의하면 AI가 경험 정리 초안을 도와드려요.</p>
+          <p class="team-intro">가천대학교 행정학과의 지식 자산화를 위한 플랫폼을 만든 팀입니다.<br>서비스 이름은 P∞INFINITE, 공식 캐릭터는 학우들의 경험을 주워 모으는 ‘PIP’입니다.</p>
+          <p class="team-note">이 웹사이트는 가천대학교 행정학과 수업에서 만든 교육용 서비스입니다. 가천대 메일로 가입·로그인하고, 누가 어떤 기록을 볼 수 있는지는 서버의 권한 규칙으로 관리합니다. AI 활용에 동의하면 AI가 경험 정리 초안을 도와드려요.</p>
         </section>
       </section>
 
@@ -250,21 +274,18 @@
 
       <section id="view-results" class="view" hidden>
         <div class="lib-layout">
-          <aside class="side" aria-label="라이브러리 탐색">
-            <a class="side-main" href="#/library">Library</a>
-            <section class="side-group" aria-labelledby="side-scope-title">
-              <h2 class="side-label" id="side-scope-title">동아리</h2>
-              <div id="side-clubs" class="side-links"></div>
-            </section>
-            <section class="side-group" aria-labelledby="side-cat-title">
-              <h2 class="side-label" id="side-cat-title">활동 유형 <small id="side-cat-hint"></small></h2>
-              <div id="side-cats" class="side-links"></div>
-            </section>
-            <section class="side-group" aria-labelledby="side-ptag-title">
-              <h2 class="side-label" id="side-ptag-title">문제 유형</h2>
-              <div id="side-ptags" class="side-tags"></div>
-            </section>
-            <p class="side-note">학과 승인 카드와, 로그인한 계정이 소속된 동아리에 공개된 카드가 나옵니다. 나만 보기와 승인 대기 기록은 나오지 않습니다.</p>
+          <aside class="side" id="lib-side" aria-label="라이브러리 탐색">
+            <div class="side-head">
+              <a class="side-main" href="#/library">Library</a>
+              <button type="button" class="side-open" id="side-open" aria-expanded="false" aria-controls="side-body">필터</button>
+            </div>
+            <div class="side-body" id="side-body">
+              <section class="side-group" aria-labelledby="side-scope-title">
+                <h2 class="side-label" id="side-scope-title">동아리</h2>
+                <div id="side-clubs" class="side-links"></div>
+              </section>
+              <p class="side-note">학과 승인 카드와, 로그인한 계정이 소속된 동아리에 공개된 카드가 나옵니다. 나만 보기와 승인 대기 기록은 나오지 않습니다.</p>
+            </div>
           </aside>
           <div>
             <header class="page-intro tight">
@@ -279,6 +300,9 @@
             <div class="result-tools">
               <p id="result-count">전체 0개</p>
               <div class="result-tools-right">
+                <label class="sort-label" for="filter-cat">활동 유형
+                  <select id="filter-cat"></select>
+                </label>
                 <label class="sort-label" for="result-sort">정렬
                   <select id="result-sort">
                     <option value="new">최신순</option>
@@ -309,7 +333,21 @@
           <p>선배의 경험을 봤다면, 이제 비슷한 기회를 찾아보세요. 공고 확인과 신청은 각 공식 사이트에서 해요.</p>
         </header>
         <div id="recommend-root"></div>
-        <p class="field-hint rec-note">위비티·WIND 페이지로 연결돼요. P∞INFINITE는 공고 내용을 가져오거나 저장하지 않아요.</p>
+        <p class="field-hint rec-note">위비티는 분야별 페이지로 연결만 해요.</p>
+        <section class="wind-section" aria-labelledby="wind-title">
+          <div class="wind-head">
+            <h2 id="wind-title">가천대학교 WIND <span id="wind-badge" class="rec-badge" hidden>추천</span> <span id="wind-count" class="wind-count" aria-live="polite"></span></h2>
+            <div class="wind-tools">
+              <select id="wind-dept" aria-label="운영 부서" hidden></select>
+              <input id="wind-q" type="search" placeholder="프로그램명 검색" aria-label="프로그램명 검색" autocomplete="off" hidden>
+            </div>
+          </div>
+          <div id="wind-cats" class="rec-chips" role="group" aria-label="분야 필터" hidden></div>
+          <div id="wind-list" aria-live="polite"></div>
+          <div class="wind-more"><button type="button" class="btn btn-line" id="wind-all" aria-expanded="false" hidden>전체 보기</button></div>
+          <p class="field-hint" id="wind-updated" hidden></p>
+          <p class="field-hint">WIND 공고를 정리해 저장한 목록이에요. 최신 내용과 신청은 <a href="https://wind.gachon.ac.kr/" target="_blank" rel="noopener noreferrer">WIND 공식 페이지</a>에서 확인해 주세요.</p>
+        </section>
       </section>
 
       <section id="view-record" class="view" hidden>
@@ -344,7 +382,7 @@
           <header class="flow-head">
             <p class="badge">P-ONCE</p>
             <h1 class="script flow-title" lang="en">Start with the record.</h1>
-            <p id="once-lead">활동의 기본 정보를 남기고, 자료가 있으면 첨부해 주세요. 내용은 다음 단계에서 정리해요.</p>
+            <p id="once-lead">활동의 기본 정보를 남기고, 참고 자료가 있으면 첨부해 주세요.<br class="pc-br"> 내용은 다음 단계에서 함께 정리해요. 지금은 나만 보는 초안이니 편하게 적어도 괜찮아요!</p>
           </header>
 
           <form id="once-form" class="flow-card" novalidate>
@@ -588,7 +626,7 @@
           <p>이 웹사이트는 가천대학교 행정학과 수업에서 만든 교육용 서비스입니다. 실명, 학번, 전화번호는 받지 않습니다.</p>
           <p>가입할 때 가천대 메일 주소와 비밀번호, 닉네임을 받습니다. 비밀번호는 인증 서비스(Supabase)가 암호화해 보관하며, 운영진도 원래 비밀번호를 볼 수 없습니다. 학교 포털 비밀번호와는 다른 비밀번호를 써 주세요.</p>
           <p>경험 기록·첨부파일·저장한 카드·도움이 됐어요는 서버에 저장됩니다. 작성한 기록은 기본적으로 나만 볼 수 있고, 나만 보기는 승인 없이 저장됩니다. '해당 동아리원에게만 공개'는 바로 해당 동아리원에게 보이고, '행정학과 전체'는 관리자가 승인한 뒤에 보입니다. 익명으로 공개하면 다른 이용자에게 작성자 정보와 첨부파일을 보내지 않으며, 관리자는 검토를 위해 작성자를 볼 수 있습니다. 본문에 적은 내용은 그대로 보이므로 이름·연락처를 적지 않도록 해 주세요. 관리자는 부적절한 글의 공개를 중단할 수 있고, 그런 기록은 검토를 거쳐야 다시 공개됩니다. 관리자도 비공개 기록은 볼 수 없습니다. AI 활용에 동의한 기록은 활동 정보와 첨부파일(내용 포함)이 AI 요약 서비스로 전송됩니다.</p>
-          <p>질문·답변, ASK PIP 대화, 문의는 아직 이 브라우저에만 저장됩니다. 기록을 지우고 싶으면 내 기록에서 직접 삭제할 수 있습니다.</p>
+          <p>질문·답변, ASK PIP 대화, 문의, 저장한 WIND 공고는 아직 이 브라우저에만 저장됩니다. 기록을 지우고 싶으면 내 기록에서 직접 삭제할 수 있습니다.</p>
           <p>샘플 동아리와 활동 내용은 모두 가상입니다. 실제 학생의 기록이나 학교 내부 자료를 넣지 않습니다.</p>
         </div>
       </section>
@@ -611,9 +649,28 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
       <div class="modal-head">
         <h2 id="card-modal-title">경험카드 미리보기</h2>
-        <button type="button" class="btn btn-line" id="card-modal-close">닫기</button>
+        <div id="card-modal-actions" class="modal-head-actions"></div>
+        <button type="button" class="modal-x" id="card-modal-close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
       <div id="card-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="wind-modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="wind-modal-title">
+      <div class="modal-head">
+        <h2 id="wind-modal-title">WIND 공고</h2>
+        <div id="wind-modal-actions" class="modal-head-actions"></div>
+        <button type="button" class="modal-x" id="wind-modal-close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
+      <div id="wind-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="wind-zoom" class="modal wind-zoom" hidden>
+    <div class="wind-zoom-box" role="dialog" aria-modal="true" aria-label="포스터 크게 보기">
+      <button type="button" class="modal-x" id="wind-zoom-close" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <img id="wind-zoom-img" alt="" referrerpolicy="no-referrer">
     </div>
   </div>
 
@@ -640,6 +697,6 @@
   <!-- 실서비스 연결: Supabase 라이브러리 → 연결 정보(config.js) → 사이트 코드 순서 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="script.js?v=final12"></script>
+  <script src="script.js?v=final30"></script>
 </body>
 </html>

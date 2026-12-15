@@ -3286,3 +3286,44 @@ body:has(#view-home:not([hidden])) .site-header { border-bottom:1px solid #E3DED
 #view-results .side-links button.side-parent:hover { background:#F4F1EA; }
 #view-results .side-links button.side-parent[aria-current="true"] { background:#E3E7F3; color:#3E4C85; font-weight:700; }
 #view-results .side-group { border-bottom:1px solid #EFE9DE; }
+
+/* 지도교수: PIP STUDIO 보기 전용 안내 */
+.studio-viewonly { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.studio-answer { margin: 8px 0 0; font-size: 14px; color: var(--ink, #1a1a1a); white-space: pre-wrap; }
+
+
+/* ===== AI 기다리는 박스 (첨부파일 초안 · 질문 받기 · 다듬기 공통) ===== */
+.pip-loading { background:#fff; border:1px solid #E4DFD6; border-radius:12px; padding:18px 22px; margin:12px 0; }
+.pip-loading.is-question { border-left:4px solid #F6D56A; }
+.pip-loading.is-polish { border-left:4px solid #8A97C9; }
+.pip-loading-run { display:flex; align-items:center; gap:20px; }
+.pip-loading-figure { flex:0 0 auto; padding-top:14px; }
+.pip-bounce { width:88px; display:block; animation:pipBounce .9s ease-in-out infinite; }
+.pip-shadow { width:50px; height:7px; border-radius:50%; background:#292929; margin:4px auto 0; animation:pipShadow .9s ease-in-out infinite; }
+.pip-loading-msg { margin:0; font-size:16px; font-weight:700; color:#292929; }
+.pip-loading-sub { margin:6px 0 0; font-size:13px; color:#6b6b6b; }
+.pip-loading-late { margin:8px 0 0; font-size:13px; color:#B4533C; }
+.pip-loading-fail .btn { margin-top:12px; }
+.pip-dots::after { content:""; animation:pipDots 1.2s steps(4) infinite; }
+@keyframes pipBounce { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-14px); } }
+@keyframes pipShadow { 0%,100% { transform:scaleX(1); opacity:.35; } 50% { transform:scaleX(.7); opacity:.18; } }
+@keyframes pipDots { 0% { content:""; } 25% { content:"."; } 50% { content:".."; } 75% { content:"..."; } }
+@media (prefers-reduced-motion: reduce) { .pip-bounce, .pip-shadow, .pip-dots::after { animation:none; } }
+@media (max-width: 480px) { .pip-bounce { width:64px; } .pip-loading { padding:14px 16px; } }
+.pip-slot:empty, .ai-wait-host:empty { display:none; }
+#trace-ai > .ai-wait-host { flex:1 1 100%; min-width:0; }
+.ai-wait-host .pip-loading { margin:0; }
+.q-block > .pip-say { margin:10px 0 4px; }
+
+/* 다듬은 문장 카드: PIP 얼굴 없이 입력칸 바로 아래에 붙는다 */
+.polish-card { margin:0; padding:14px 16px; background:#EEF1F8; border:1px solid #D2D9EC; border-radius:0 0 12px 12px; color:var(--ink); font-size:14px; line-height:1.55; }
+.polish-card-title { margin:0 0 6px; color:#4F5E9A; font-size:12px; font-weight:700; }
+.polish-card .polish-text { margin:0; }
+.polish-card .polish-actions .btn { border:1px solid #4F5E9A; }
+.polish-card .polish-actions .polish-apply { background:#4F5E9A; color:#fff; }
+.polish-card .polish-actions .polish-keep { background:#fff; color:#4F5E9A; }
+
+/* 글이 짧을 때 PIP 귀띔 */
+.pip-short-hint { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:14px 0 0; padding:2px 0 2px 12px; border-left:3px solid #F6D56A; color:#5B564D; font-size:14px; }
+.pip-short-btn { padding:5px 14px; border:1.5px solid #F6D56A; border-radius:999px; background:#fff; color:#5B564D; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.pip-short-btn:disabled { opacity:.6; cursor:default; }

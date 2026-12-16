@@ -3327,3 +3327,24 @@ body:has(#view-home:not([hidden])) .site-header { border-bottom:1px solid #E3DED
 .pip-short-hint { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:14px 0 0; padding:2px 0 2px 12px; border-left:3px solid #F6D56A; color:#5B564D; font-size:14px; }
 .pip-short-btn { padding:5px 14px; border:1.5px solid #F6D56A; border-radius:999px; background:#fff; color:#5B564D; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
 .pip-short-btn:disabled { opacity:.6; cursor:default; }
+
+
+/* MY ARCHIVE '저장한 카드' */
+#view-archive .archive-phases a.tab-saved .tab-ico svg { width:16px; height:16px; vertical-align:-3px; margin-right:4px; }
+.saved-note { margin:0 0 14px; color:var(--muted); font-size:13px; }
+.bm-ico svg { width:14px; height:14px; vertical-align:-2px; }
+
+/* PIP STUDIO Q&A 답변: 대기 / 완료 묶음 */
+.qa-group { margin:22px 0 0; }
+.qa-group-title { margin:0 0 10px; font-size:18px; }
+.qa-group-title .tab-count { display:inline-block; min-width:22px; margin-left:4px; padding:0 6px; border-radius:999px; background:#EFEBE2; text-align:center; font-size:14px; }
+.qa-fold { display:inline-flex; align-items:center; gap:4px; padding:0; border:0; background:none; color:inherit; font:inherit; font-weight:inherit; cursor:pointer; }
+.qa-fold-arrow { margin-left:6px; font-size:13px; }
+.qa-answer-row { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.qa-answer-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.qa-answer-row .btn { flex:0 0 auto; min-height:36px; padding:6px 14px; font-size:13px; }
+.qa-staff-note { margin:0 0 10px; color:var(--muted); font-size:13px; }
+
+/* 화면 아래 알림 */
+.pip-toast { position:fixed; left:50%; bottom:28px; z-index:1000; max-width:calc(100vw - 32px); padding:12px 20px; border-radius:999px; background:#292929; color:#fff; font-size:14px; text-align:center; opacity:0; transform:translate(-50%, 12px); pointer-events:none; transition:opacity .2s, transform .2s; }
+.pip-toast.is-on { opacity:1; transform:translate(-50%, 0); }

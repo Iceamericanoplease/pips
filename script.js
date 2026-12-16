@@ -976,12 +976,12 @@
       (saved ? "저장 취소" : "경험카드 저장") + (me ? "" : " (로그인 필요)") + '" title="' + (saved ? "저장 취소" : "저장") + '">' + bookmarkIcon(saved) + (withText ? "<span>" + (saved ? "저장됨" : "저장") + "</span>" : "") + "</button>";
   }
   function cardActionsHtml(record, withText) {
-    if (isStaff()) return "";
+    if (isAdmin()) return "";
     return '<div class="card-actions">' + reactionHtml(record, withText) + bookmarkHtml(record, withText) + "</div>";
   }
   function toggleReaction(id){
     if(needLogin())return;
-    if(isStaff()){window.alert(staffName() + " 계정은 도움이 됐어요를 누를 수 없어요.");return;}
+    if(isAdmin()){window.alert("관리자 계정은 도움이 됐어요를 누를 수 없어요.");return;}
     var r=findRecord(id),me=currentUser().authorId;
     if(!canUseService()||!reactionVisible(r)||r.authorId===me||state.reactionsMode!=="ok")return;
     var before=state.reactions.slice(),on=before.some(function(x){return x.recordId===id&&x.authorId===me;});
@@ -1041,7 +1041,7 @@
   }
   function cardHtml(record) {
     var meta = [recordGroupLabel(record) || "소속 미기록", authorLabel(record), record.year || "연도 미기록", textOf(record, "myRole")].filter(Boolean).join(" · ");
-    var actions = isStaff() ? "" : '<div class="card-actions">' + reactionHtml(record, false) + bookmarkHtml(record, true) + "</div>";
+    var actions = isAdmin() ? "" : '<div class="card-actions">' + reactionHtml(record, false) + bookmarkHtml(record, true) + "</div>";
     return '<article class="exp-card xc" data-card-link="' + esc(record.recordId) + '">' +
       '<a class="exp-tab xc-pill" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<a class="exp-title" href="#/card/' + esc(record.recordId) + '">' + esc(record.title) + "</a>" +
@@ -1188,7 +1188,7 @@
     if (profileBox) profileBox.hidden = !loggedIn;
     if (navLogin) navLogin.hidden = loggedIn;
     var archiveLink = document.getElementById("menu-archive");
-    if (archiveLink) archiveLink.hidden = !(active && user.role === "student");
+    if (archiveLink) archiveLink.hidden = !(active && (user.role === "student" || isSupervisor(user)));
     var facultyLink = document.getElementById("menu-faculty");
     if (facultyLink) facultyLink.hidden = !(active && user.role === "professor");
     var footerStudio = document.getElementById("footer-studio");
@@ -2010,7 +2010,7 @@
     var allowed = { "": true, writing: true, mineonly: true, clubonly: true, public: true };
     if (!allowed[phase]) phase = "";
     return {
-      tab: params.get("tab") === "saved" && !isAdmin() ? "saved" : "mine",
+      tab: isSupervisor() || (params.get("tab") === "saved" && !isAdmin()) ? "saved" : "mine",   // 지도교수는 저장한 카드만
       phase: phase,
       q: (params.get("q") || "").trim(),
       cat: params.get("cat") || "",
@@ -2155,7 +2155,8 @@
       ["public", "공개", "blue"]
     ];
     var mineAll = managedRecords();
-    var html = phases.map(function (item) {
+    var onlySaved = isSupervisor();   // 지도교수: 내 기록 필터 없이 '저장한 카드'만
+    var html = onlySaved ? "" : phases.map(function (item) {
       var on = ctx.tab === "mine" && ctx.phase === item[0];
       var n = mineAll.filter(function (record) { return phaseMatch(record, item[0]); }).length;
       return '<a href="' + archiveQuery(params, { tab: "mine", phase: item[0] }) + '"' +
@@ -2163,11 +2164,11 @@
     }).join("");
     if (isAdmin()) return html;
     return html + '<a href="' + archiveQuery(params, { tab: "saved", phase: "", sort: "" }) + '" class="tab-saved"' +
-      (ctx.tab === "saved" ? ' aria-current="page"' : "") + '>저장 <span class="tab-count">' + (myBookmarks().length + mySavedWind().length) + "</span></a>";
+      (ctx.tab === "saved" ? ' aria-current="page"' : "") + '><span class="tab-ico">' + bookmarkIcon(false) + '</span>저장한 카드 <span class="tab-count">' + (myBookmarks().length + (onlySaved ? 0 : mySavedWind().length)) + "</span></a>";
   }
   function renderSaved(params, ctx, form, root, catSelect, sortSelect) {
     var marks = myBookmarks();
-    form.hidden = !marks.length && !mySavedWind().length;
+    form.hidden = !marks.length && (isSupervisor() || !mySavedWind().length);
     document.getElementById("archive-q").value = ctx.q;
     catSelect.value = CATEGORIES.indexOf(ctx.cat) === -1 ? "" : ctx.cat;
     sortSelect.innerHTML = '<option value="new">최근 저장순</option><option value="old">오래 저장순</option>';
@@ -2181,13 +2182,15 @@
       var order = String(a.savedAt).localeCompare(String(b.savedAt));
       return ctx.sort === "old" ? order : -order;
     });
+    var bmIcon = '<span class="bm-ico">' + bookmarkIcon(false) + "</span>";
     var cards = state.bookmarksMode === "corrupt" ? '<p class="empty">북마크 저장소를 읽지 못했습니다.</p>'
       : saved.length ? '<div class="card-grid">' + saved.map(function (item) { return savedCard(item, params); }).join("") + "</div>"
       : marks.length ? '<p class="empty">해당하는 카드가 없습니다.</p>'
-      : '<p class="empty">아직 저장한 카드가 없어요. <a href="#/library">라이브러리 둘러보기</a></p>';
+      : '<p class="empty">아직 저장한 카드가 없어요. 라이브러리에서 마음에 드는 카드의 ' + bmIcon + '를 눌러 보세요. <a href="#/library">라이브러리 둘러보기</a></p>';
     // 활동 유형 필터는 경험카드에만 해당하므로, 유형을 고르면 공고는 감춘다.
-    root.innerHTML = '<section class="saved-section"><h2>저장한 경험카드</h2>' + cards + "</section>" +
-      (ctx.cat ? "" : '<section class="saved-section">' + windSavedHtml(ctx.q) + "</section>");
+    root.innerHTML = '<p class="saved-note">라이브러리에서 ' + bmIcon + '를 누른 카드가 여기 모여요.</p>' +
+      '<section class="saved-section"><h2>저장한 경험카드</h2>' + cards + "</section>" +
+      (ctx.cat || isSupervisor() ? "" : '<section class="saved-section">' + windSavedHtml(ctx.q) + "</section>");
   }
 
   function renderArchive(params) {
@@ -3248,6 +3251,10 @@
 
   var studioTile = "";   // 고른 타일. 비어 있으면 검토 대기 유무로 정한다.
   var studioClub = "";   // 동아리 공개 목록의 동아리 선택
+  var boardDoneOpen = false;  // Q&A 답변: '답변 완료' 묶음 펼침 (기본 접힘)
+  var boardEditing = {};      // 수정 중인 답변 id
+  var boardDrafts = {};       // 아직 저장하지 않은 답변 글 (화면이 다시 그려져도 남긴다)
+  var boardJustSaved = [];    // 방금 저장한 순서 (답변 완료 맨 위로)
 
   // 학생이 고치는 중인 기록: 수정 요청 + 공개 중단
   function studioReturnedRecords() {
@@ -4373,7 +4380,7 @@
       (next && lesson ? popupSub("배운 점", lesson) : "") : "";
     advice += popupSub("도움 된 자료·도구·연락처", textOf(record, "resources"));
     var meta = [recordGroupLabel(record) || "소속 미기록", authorLabel(record), record.year || "연도 미기록"].join(" · ");
-    var actions = preview || isStaff() ? "" : cardActionsHtml(record, true);
+    var actions = preview || isAdmin() ? "" : cardActionsHtml(record, true);
     return '<div class="xp"><div class="xp-top"><span class="xc-pill">' + esc(categoryLabel(record) || "유형 미기록") + "</span>" +
       (preview ? '<small>경험카드 미리보기</small>' : "") + "</div>" +
       '<p class="xp-title">' + esc(record.title || "제목 없음") + "</p>" +
@@ -6429,17 +6436,19 @@
     if (!cloud.on) return '<div class="flow-card"><p>Q&A는 서버에 연결된 계정에서 이용할 수 있어요.</p></div>';
     if (state.boardMode === "missing") return '<div class="flow-card"><p>Q&A 게시판은 서버 설정을 적용한 뒤에 열립니다. Supabase에서 04_update.sql을 실행해 주세요.</p></div>';
     if (state.boardMode !== "ok") return '<div class="flow-card"><p>Q&A를 불러오지 못했어요. 새로고침해 주세요.</p></div>';
-    var list = (state.board || []).map(function (post) {
-      return '<article class="qa-board-item"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + "</p><p>" + esc(post.body) + "</p>" +
-        (post.answer ? "<p><strong>관리자 답변</strong><br>" + esc(post.answer) + "</p>" : '<p class="muted">답변 대기</p>') + "</article>";
+    var list = boardPosts().map(function (post) {
+      return boardPostHead(post) + (boardAnswered(post) ? boardAnswerHtml(post) : '<p class="muted">답변 대기</p>') + "</article>";
     }).join("");
-    return '<div class="flow-card"><h2>Q&A</h2><p>챗봇이 답하기 어려운 질문을 남겨 주세요. 관리자가 답변합니다.</p>' +
-      (list ? '<div class="qa-board-list">' + list + "</div>" : '<p class="empty">아직 질문이 없습니다.</p>') +
+    var staffNote = isAdmin() ? '<p class="qa-staff-note">답변은 <a href="#/studio/board">PIP STUDIO → Q&A 답변</a>에서 달 수 있어요.</p>'
+      : isSupervisor() ? '<p class="qa-staff-note">지도교수 계정은 보기만 할 수 있어요.</p>' : "";
+    var compose = isStaff() ? "" :
       '<form id="board-form" class="qa-compose"><label>질문<textarea id="board-body" name="body" maxlength="2000">' + esc(askUi.qaDraft || "") + "</textarea></label>" +
       '<fieldset class="qa-visibility"><legend>공개 범위</legend>' +
       '<label><input type="radio" name="visibility" value="public"' + (askUi.privateDraft ? '' : ' checked') + '> 공개 <span class="muted">다른 학생도 질문과 답변을 볼 수 있어요</span></label>' +
       '<label><input type="radio" name="visibility" value="private"' + (askUi.privateDraft ? ' checked' : '') + '> 비공개 <span class="muted">나와 관리자만 볼 수 있어요</span></label></fieldset>' +
-      '<button class="btn btn-blue" type="submit">질문 등록</button><p id="board-alert" class="form-alert" role="alert" hidden></p></form></div>';
+      '<button class="btn btn-blue" type="submit">질문 등록</button><p id="board-alert" class="form-alert" role="alert" hidden></p></form>';
+    return '<div class="flow-card">' + staffNote + '<h2>Q&A</h2><p>챗봇이 답하기 어려운 질문을 남겨 주세요. 관리자가 답변합니다.</p>' +
+      (list ? '<div class="qa-board-list">' + list + "</div>" : '<p class="empty">아직 질문이 없습니다.</p>') + compose + "</div>";
   }
 
   function submitBoard(form) {
@@ -7047,7 +7056,7 @@
 
   function toggleBookmark(id) {
     if (needLogin()) return;
-    if (isStaff()) { window.alert(staffName() + " 계정은 경험카드를 저장할 수 없어요."); return; }
+    if (isAdmin()) { window.alert("관리자 계정은 경험카드를 저장할 수 없어요."); return; }
     if (state.bookmarksMode === "corrupt") {
       showBanner();
       return;
@@ -8220,7 +8229,7 @@
       if (user.role === "professor") return { redirect: "#/faculty" };
       return { route: { path: route.path, params: route.params, view: "auth", nav: "", title: "이용 안내", section: "students-only", auth: "students-only" } };
     }
-    if ((route.view === "clubs" || route.view === "archive") && user.role !== "student") {
+    if ((route.view === "clubs" || route.view === "archive") && user.role !== "student" && !(route.view === "archive" && isSupervisor(user))) {
       return { route: { path: route.path, params: route.params, view: "auth", nav: "", title: "이용 안내", section: "students-only", auth: "students-only" } };
     }
     if (route.view === "faculty" && user.role !== "professor") return { redirect: "#/" };
@@ -8635,10 +8644,29 @@
       }).join("") + '</select></label><button class="btn btn-line" type="submit">변경 신청</button></form>';
   }
 
+  function memberClubsText(row) {
+    var names = (row.club_ids || []).map(function (id) { return clubShortLabel(id) || id; });
+    if (names.length) return names.join(", ");
+    return row.member_kind === "guest" ? "비동아리원" : "-";
+  }
+  // 서버의 전체 회원 목록. 이메일은 DB에서 앞 2글자만 남기고 가려서 내려온다.
+  function directoryTableHtml(tab) {
+    if (!cloud.directory) return '<p class="empty">회원 목록을 불러오지 못했어요. Supabase에서 10_update.sql을 실행했는지 확인해 주세요.</p>';
+    var rows = cloud.directory.filter(function (row) { return tab === "all" || row.status === "dept_pending"; });
+    return '<div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>소속 동아리</th><th>역할</th><th>상태</th><th>가입일</th><th>처리</th></tr></thead><tbody>' +
+      (rows.length ? rows.map(function (row) {
+        return "<tr><td>" + esc(row.nickname || "닉네임 없음") + (row.email_masked ? '<br><small class="muted">' + esc(row.email_masked) + "</small>" : "") + "</td><td>" + esc(memberClubsText(row)) +
+          "</td><td>" + esc(roleLabel(row.role)) + "</td><td>" + esc(accountLabel(row.status)) + "</td><td>" + esc(formatDate(row.created_at)) + "</td><td></td></tr>";
+      }).join("") : '<tr><td colspan="6">표시할 회원이 없습니다.</td></tr>') +
+      "</tbody></table></div>";
+  }
+
   function membersAdminHtml(params) {
     var tab = params.get("tab") === "pending" ? "pending" : "all";
+    var head = '<header class="studio-block"><h1>회원관리</h1><p>가입 승인과 역할 부여는 운영 관리자만 할 수 있어요. 권한은 서버(DB)에서 확인돼요.</p></header><p><a href="#/studio/members">전체</a> · <a href="#/studio/members?tab=pending">학과 승인 대기</a></p>';
+    if (cloud.on) return head + directoryTableHtml(tab);
     var rows = state.members.filter(function (item) { return tab === "all" || item.accountStatus === "dept_pending"; });
-    return '<header class="studio-block"><h1>회원관리</h1><p>가입 승인과 역할 부여는 운영 관리자만 할 수 있습니다. 교육용 모의 권한이며 실제 보안 접근통제가 아닙니다.</p></header><p><a href="#/studio/members">전체</a> · <a href="#/studio/members?tab=pending">학과 승인 대기</a></p><div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>이름</th><th>역할</th><th>상태</th><th>처리</th></tr></thead><tbody>' +
+    return head + '<div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>이름</th><th>역할</th><th>상태</th><th>처리</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (item) {
         var buttons = "";
         var mine = item.userId === currentUser().authorId;
@@ -9022,6 +9050,20 @@
       if (clubBtn) clubAdminAction(clubBtn.getAttribute("data-club-action"), clubBtn.getAttribute("data-id"));
       var closeBtn = event.target.closest("[data-club-close]");
       if (closeBtn) closeClub(closeBtn.getAttribute("data-club-close"));
+      var boardEdit = event.target.closest("[data-board-edit]");
+      if (boardEdit && isAdmin()) {
+        var editId = boardEdit.getAttribute("data-board-edit");
+        boardEditing[editId] = true;
+        renderStudio();
+        var editBox = document.querySelector('form[data-board-id="' + editId + '"] textarea');
+        if (editBox) { editBox.focus(); editBox.setSelectionRange(editBox.value.length, editBox.value.length); }
+        return;
+      }
+      if (event.target.closest("[data-board-fold]")) { boardDoneOpen = !boardDoneOpen; renderStudio(); }
+    });
+    document.getElementById("studio-main").addEventListener("input", function (event) {
+      var boardForm = event.target.closest && event.target.closest("form[data-board-id]");
+      if (boardForm) boardDrafts[boardForm.getAttribute("data-board-id")] = event.target.value;
     });
     document.getElementById("studio-main").addEventListener("submit", function (event) {
       if (event.target.id === "assign-leader") {
@@ -9142,6 +9184,7 @@
         return card;
       });
       cloud.profile = null;
+      cloud.directory = null;
       cloud.snap = {};
       cloud.logSnap = {};
       state.userId = "";
@@ -9188,19 +9231,74 @@
     });
   }
 
+  // 질문 글 목록. 지도교수는 공개 질문만 본다.
+  function boardPosts() {
+    var list = state.board || [];
+    return isSupervisor() ? list.filter(function (post) { return post.is_public !== false; }) : list;
+  }
+  function boardAnswered(post) { return !!String(post && post.answer || "").trim(); }
+  // ASK PIP Q&A와 PIP STUDIO가 같이 쓰는 '관리자 답변' 블록
+  function boardAnswerHtml(post) {
+    return "<p><strong>관리자 답변</strong><br>" + esc(post.answer) + "</p>";
+  }
+  function boardPostHead(post) {
+    return '<article class="qa-board-item"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + "</p><p>" + esc(post.body) + "</p>";
+  }
+  function boardAdminItem(post, canAnswer) {
+    var id = esc(post.id);
+    var head = boardPostHead(post);
+    var answered = boardAnswered(post);
+    if (canAnswer && (!answered || boardEditing[post.id])) {
+      var value = boardDrafts[post.id] !== undefined ? boardDrafts[post.id] : (post.answer || "");
+      return head + '<form data-board-id="' + id + '"><label>답변<textarea name="answer" maxlength="4000">' + esc(value) + "</textarea></label>" +
+        '<button class="btn btn-blue" type="submit">답변 저장</button><p class="form-alert" role="status" hidden></p></form></article>';
+    }
+    if (answered) {
+      return head + '<div class="qa-answer-row"><div class="qa-answer-text">' + boardAnswerHtml(post) + "</div>" +
+        (canAnswer ? '<button type="button" class="btn btn-line" data-board-edit="' + id + '">수정</button>' : "") + "</div></article>";
+    }
+    return head + '<p class="muted">답변 대기</p></article>';
+  }
+
   function boardAdminHtml() {
     if (state.boardMode === "missing") {
       return '<article class="review-card"><h1>Q&A 답변</h1><p>Supabase에서 04_update.sql을 실행하면 학생 질문이 여기에 나타납니다.</p></article>';
     }
-    var votes = (state.board || []).map(function(p){return /^\[PIP 평가 · (도움|정보 부족|부정확한 답변|어려운 설명|기타)\]/.exec(p.body);}).filter(Boolean);
+    var posts = boardPosts();
+    var canAnswer = isAdmin();
+    var votes = posts.map(function(p){return /^\[PIP 평가 · (도움|정보 부족|부정확한 답변|어려운 설명|기타)\]/.exec(p.body);}).filter(Boolean);
     var summary = votes.length ? '<p>불러온 Q&amp;A 중 PIP 평가 ' + votes.length + '건 · ' + ["도움","정보 부족","부정확한 답변","어려운 설명","기타"].map(function(v){return v + " " + votes.filter(function(m){return m[1] === v;}).length + "건";}).join(" · ") + '</p>' : "";
-    var rows = (state.board || []).map(function (post) {
-      return '<article class="qa-board-item"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + "</p><p>" + esc(post.body) + "</p>" +
-        '<form data-board-id="' + esc(post.id) + '"><label>답변<textarea name="answer" maxlength="4000">' + esc(post.answer || "") + "</textarea></label>" +
-        '<button class="btn btn-blue" type="submit">답변 저장</button><p class="form-alert" role="status" hidden></p></form></article>';
-    }).join("");
+    var waiting = posts.filter(function (post) { return !boardAnswered(post); });
+    var done = posts.filter(boardAnswered).map(function (post, i) { return { post: post, i: i }; }).sort(function (a, b) {
+      var x = boardJustSaved.indexOf(a.post.id), y = boardJustSaved.indexOf(b.post.id);
+      if (x !== -1 || y !== -1) return x === -1 ? 1 : y === -1 ? -1 : x - y;
+      return a.i - b.i;
+    }).map(function (item) { return item.post; });
+    function list(items) {
+      return '<div class="qa-board-list">' + items.map(function (post) { return boardAdminItem(post, canAnswer); }).join("") + "</div>";
+    }
     return '<header class="studio-block"><h1>Q&A 답변</h1><p>학생 질문의 본문은 바꾸지 않고, 답변만 저장합니다.</p></header>' + summary +
-      (rows || '<p class="empty">아직 질문이 없습니다.</p>');
+      '<section class="qa-group"><h2 class="qa-group-title">답변 대기 <span class="tab-count">' + waiting.length + "</span></h2>" +
+      (waiting.length ? list(waiting) : '<p class="empty">새 질문이 없어요.</p>') + "</section>" +
+      '<section class="qa-group"><h2 class="qa-group-title"><button type="button" class="qa-fold" data-board-fold aria-expanded="' + (boardDoneOpen ? "true" : "false") + '">답변 완료 <span class="tab-count">' + done.length + '</span><span class="qa-fold-arrow" aria-hidden="true">' + (boardDoneOpen ? "▴" : "▾") + "</span></button></h2>" +
+      (boardDoneOpen ? (done.length ? list(done) : '<p class="empty">답변 완료한 질문이 없어요.</p>') : "") + "</section>";
+  }
+
+  // 화면 아래쪽에 잠깐 떴다 사라지는 알림
+  var toastTimer = null;
+  function pipToast(text) {
+    var box = document.getElementById("pip-toast");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "pip-toast";
+      box.className = "pip-toast";
+      box.setAttribute("role", "status");
+      document.body.appendChild(box);
+    }
+    box.textContent = text;
+    box.classList.add("is-on");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { box.classList.remove("is-on"); }, 3500);
   }
 
   function saveBoardAnswer(form) {
@@ -9209,16 +9307,26 @@
     var answer = String(form.elements.answer.value || "").trim();
     var note = form.querySelector(".form-alert");
     var button = form.querySelector("button");
+    if (!answer) {
+      if (note) { note.hidden = false; note.textContent = "답변을 입력해 주세요."; }
+      return;
+    }
+    if (note) note.hidden = true;
     if (button) button.disabled = true;
     cloud.client.from("qa_posts").update({ answer: answer }).eq("id", id).select("*").maybeSingle().then(function (res) {
       if (res.error) throw res.error;
       if (!res.data) throw new Error("답변을 저장할 권한이 없어요.");
-      state.board = (state.board || []).map(function (post) { return post.id === id ? res.data : post; });
-      if (note) { note.hidden = false; note.textContent = "답변을 저장했어요."; }
+      return res.data;
+    }).then(function (row) {
+      state.board = (state.board || []).map(function (post) { return post.id === id ? row : post; });
+      delete boardEditing[id];
+      delete boardDrafts[id];
+      boardJustSaved = [id].concat(boardJustSaved.filter(function (x) { return x !== id; }));
+      renderStudio();
+      pipToast("답변을 저장했어요");
+    }, function () {
       if (button) button.disabled = false;
-    }).catch(function (err) {
-      if (button) button.disabled = false;
-      if (note) { note.hidden = false; note.textContent = "저장하지 못했어요. " + cloudErrorText(err); }
+      pipToast("답변을 저장하지 못했어요. 다시 시도해 주세요.");
     });
   }
 
@@ -9284,6 +9392,14 @@
       });
       state.userId = uid;
       cloudSetModes();
+      // 회원관리 목록은 관리자·지도교수만 요청한다. (DB 함수도 그 두 역할에게만 내용을 준다)
+      var directoryJob = Promise.resolve();
+      cloud.directory = null;
+      if (admin || supervisor) {
+        directoryJob = c.rpc("member_directory").then(function (res) {
+          if (seq === cloud.loadSeq) cloud.directory = res.error ? null : (res.data || []);
+        }, function () { cloud.directory = null; });
+      }
       var logsJob = Promise.resolve();
       if (!admin && !supervisor) { state.logs = []; cloud.logSnap = {}; }
       else {
@@ -9299,7 +9415,7 @@
           });
         });
       }
-      return Promise.all([logsJob, cloudLoadBoard()]);
+      return Promise.all([logsJob, cloudLoadBoard(), directoryJob]);
     });
   }
 
@@ -9712,7 +9828,7 @@
       '<p class="account-row"><span>소속</span>' + esc(belong) + '</p>' +
       '<label class="account-nick">닉네임<input type="text" name="displayName" maxlength="30" value="' + esc(member.displayName || "") + '"></label>' +
       '<p class="field-hint">새로 쓰는 경험카드의 작성자 칸에 이 닉네임이 들어가요. 회원 유형(학생·관리자)은 이 화면에서 바꿀 수 없어요.</p>' +
-      (isSupervisor(user) ? '<p class="field-hint">지도교수 계정은 보기만 할 수 있어요. 승인·수정 요청·공개 중단과 기록 작성·저장·도움이 됐어요는 쓸 수 없어요.</p>' : admin ? '<p class="field-hint">관리자 계정은 공개 승인·수정 요청·공개 중단만 할 수 있고, 기록 작성·저장·도움이 됐어요는 쓸 수 없어요.</p>' : "") +
+      (isSupervisor(user) ? '<p class="field-hint">지도교수 계정은 보기와 좋아요·저장만 할 수 있어요. 승인·수정 요청·공개 중단과 기록 작성은 할 수 없어요.</p>' : admin ? '<p class="field-hint">관리자 계정은 공개 승인·수정 요청·공개 중단만 할 수 있고, 기록 작성·저장·도움이 됐어요는 쓸 수 없어요.</p>' : "") +
       '<button class="btn btn-blue" type="submit">닉네임 저장</button></form>' +
       (admin ? "" : '<section class="flow-card"><h2>회원 탈퇴</h2><p>탈퇴하면 로그인 계정과 작성한 기록, 저장, 동아리 인증이 삭제되고 되돌릴 수 없어요.</p><button type="button" class="btn btn-line" id="account-leave">회원 탈퇴</button></section>');
   }

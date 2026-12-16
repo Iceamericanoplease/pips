@@ -2877,7 +2877,7 @@ input[type="email"], input[type="password"] { width:100%; border:1px solid #E3DE
 #view-about .team-note { margin:22px 0 0; padding-top:14px; border-top:1px solid var(--ux-border); font-size:14px; color:var(--muted); line-height:1.7; word-break:keep-all; }
 
 /* 활동 추천: 가천대 WIND 공고 (위비티 분야 카드와 같은 모양) */
-.wind-section { margin:30px 0 40px; }
+.wind-section { margin:0 0 40px; }
 .wind-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
 .wind-head h2 { margin:0; font-size:20px; }
 .wind-head input { width:min(100%, 280px); min-height:42px; padding:8px 16px; border:1.5px solid var(--ink); border-radius:999px; background:var(--white); font:inherit; font-size:16px; }
@@ -3400,3 +3400,15 @@ body:has(#view-home:not([hidden])) .site-header { border-bottom:1px solid #E3DED
 .confirm-box p { margin:0 0 18px; font-size:16px; line-height:1.7; word-break:keep-all; }
 .confirm-actions { display:flex; justify-content:center; gap:8px; }
 .confirm-actions .btn-line { background:var(--white); }
+
+/* 팝업 카드: 수정 요청 알림, 내 카드 수정 버튼 */
+.xp-return { display:flex; align-items:baseline; gap:8px; margin:0 0 12px; padding-right:44px; font-size:13px; }
+.xp-return .xc-pill { background:#FFE4CB; color:#8F4506; }
+.xp-owner { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }
+.xp-owner .btn { margin-left:auto; text-decoration:none; }
+/* 3단계 미리보기: 팝업과 같은 흰 틀 + 베이지 상자를 페이지 안에 펼친다 */
+.passport-summary { min-width:0; }
+.passport-preview-note { margin:0 0 8px; color:#9A9286; font-size:12px; }
+.passport-card { padding:14px; border:1px solid #ECE5D9; border-radius:22px; background:var(--white); }
+.passport-card .xp-top { padding-right:0; }
+@media (max-width:600px) { .passport-card { padding:8px; } }

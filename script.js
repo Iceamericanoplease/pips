@@ -1059,8 +1059,8 @@
     target.innerHTML = records.map(cardHtml).join("");
   }
 
-  function parseRoute() {
-    var raw = (location.hash || "#/").replace(/^#/, "");
+  function parseRoute(hash) {
+    var raw = (hash || location.hash || "#/").replace(/^#/, "");
     if (!raw || raw === "/") raw = "/";
     var cut = raw.indexOf("?");
     var path = cut === -1 ? raw : raw.slice(0, cut);
@@ -1274,7 +1274,7 @@
       .concat(RECOMMEND_FIELDS.filter(function (f) { return picked.indexOf(f.id) === -1; }));
     var chips = "";
     if (view.logged) {
-      chips = '<section class="rec-pick"><h2>내 경험에 맞는 분야</h2><p class="muted">' +
+      chips = '<section class="rec-pick"><h2>내 경험에 맞는 분야 (교외활동-위비티)</h2><p class="muted">' +
         (view.saved ? "직접 고른 관심 분야예요. 이 브라우저에만 저장돼요."
           : (picked.length ? "내 경험카드를 보고 골랐어요. 칩을 눌러 바꿀 수 있어요." : "관심 분야를 고르면 맨 위에 보여 드려요.")) +
         '</p><div class="rec-chips">' + RECOMMEND_FIELDS.filter(function (f) { return f.chip; }).map(function (f) {
@@ -1906,35 +1906,8 @@
       root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>동아리 활동 기록만 표시합니다.</h1><p>이 기록은 삭제하지 않고 이 브라우저에 보관만 되어 있습니다.</p></div>';
       return;
     }
-    var user = currentUser();
-    var peek = !canView(record, user) && staffPeek(record);   // 관리자·지도교수: 내용만 보기
-    if (!peek && !canView(record, user)) {
-      root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>이 경험카드는 열려 있지 않습니다.</h1><p>' + "이 기록은 지금 계정의 열람 범위 밖에 있습니다.</p></div>";
-      return;
-    }
-    // V5: 기록카드 상세는 활동내역 / 어려움 / 배운 점 세 가지만. 기록 상태·원본·검토 의견은
-    // 공개 요청 전 마지막 단계(P-PASSPORT)와 '내 기록'에서 확인한다.
-    var owner = !!user.authorId && record.authorId === user.authorId;
-    var files = storedFiles(record);
-    var fileHtml = "";
-    if (!peek && files.length && (owner || record.fileShareConsent === true)) {
-      fileHtml = canDownloadFiles(record, user)
-        ? '<div class="detail-files">' + files.map(function (file) {
-          return '<button type="button" class="text-btn" data-download-file="' + esc(file.fileId) + '" data-record="' + esc(record.recordId) + '">첨부파일 ' + esc(file.name) + " 내려받기</button>";
-        }).join("") + '<span class="field-hint" id="detail-file-status" role="status"></span></div>'
-        : '<p class="detail-files muted">첨부파일 ' + files.length + '개 · <a class="text-link" href="#/login?next=' + encodeURIComponent("#/card/" + record.recordId) + '">로그인</a> 후 내려받을 수 있어요.</p>';
-    }
-    var ownerLink = owner ? '<p class="detail-owner-link"><a class="text-link" href="#/passport?id=' + esc(record.recordId) + '">내 기록 관리 →</a></p>' : "";
-    root.innerHTML =
-      '<a class="back-link" href="' + (owner ? "#/archive" : "#/library/search") + '">' + (owner ? "← 나의 기록" : "← 라이브러리") + "</a>" +
-      '<article class="paper-doc detail-card">' +
-      '<a class="exp-tab" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
-      '<div class="detail-head"><div><h1>' + esc(record.title) + "</h1>" +
-      '<p class="exp-meta">' + metaLine(record) + "</p></div>" +
-      (peek ? "" : cardActionsHtml(record, true)) + "</div>" +
-      storyHtml(record, "h2") +
-      fileHtml + ownerLink +
-      "</article>" + (peek ? "" : recommendButtonsHtml(record));
+    // 열 수 있는 카드는 render()가 팝업으로 띄운다. 여기는 안내 화면만.
+    root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>이 경험카드는 열려 있지 않습니다.</h1><p>이 기록은 지금 계정의 열람 범위 밖에 있습니다.</p></div>';
   }
 
   function ownRecords() {
@@ -3002,29 +2975,14 @@
     return '<div class="info-row"><strong>' + label + "</strong><p>" + html + "</p></div>";
   }
 
-  function passportFilesHtml(record) {
-    var files = Array.isArray(record.attachments) ? record.attachments : [];
-    if (!files.length) return '<p class="muted">첨부한 파일이 없습니다.</p>';
-    return files.map(function (file) {
-      return file.stored
-        ? '<button type="button" class="text-btn" data-download-file="' + esc(file.fileId) + '" data-record="' + esc(record.recordId) + '">' + esc(file.name) + " 열기</button>"
-        : esc(file.name);
-    }).join("<br>") + '<span class="field-hint" id="detail-file-status" role="status"></span>';
-  }
-
-  function passportSummaryHtml(record) {
-    var year = String(record.year || "").trim();
-    if (year && year.indexOf("년") === -1) year += "년";
-    var facts = [
-      authorLabel(record),
-      recordGroupLabel(record),
-      record.category ? categoryLabel(record) : "",
-      year
-    ].filter(Boolean);
-    return '<section class="sum-block"><h2>기본 활동 정보</h2><p class="sum-title">' + esc(record.title || "제목 없음") + "</p>" +
-      '<p class="sum-meta">' + esc(facts.join(" · ")) + "</p></section>" +
-      '<section class="sum-block"><h2>경험 정리</h2>' + storyHtml(record, "h3") + "</section>" +
-      (!storedFiles(record).length && record.entryMode === "direct" ? "" : '<details class="file-fold"><summary>첨부파일 &gt;</summary>' + passportFilesHtml(record) + "</details>");
+  // 3단계 미리보기: 다른 학생이 팝업에서 보게 될 모양 그대로 (익명이면 서버가 Q&A·첨부파일을 주지 않는다)
+  function passportPreviewHtml(record, visibility, anon, shareFiles) {
+    var copy = cloneRecord(record);
+    copy.visibility = visibility;
+    copy.anonymous = anon && visibility !== "private";
+    copy.fileShareConsent = shareFiles && visibility !== "private" && !copy.anonymous;
+    if (copy.anonymous) { copy.attachments = []; copy.keyQuestions = []; }
+    return cardModalHtml(copy, true, { page: true });
   }
 
   function passportFinalLabel(visibility, record) {
@@ -3082,9 +3040,11 @@
       '<div class="flow-head-row"><div><p class="badge">P-PASSPORT</p><h1 class="script flow-title" lang="en">Pass it forward.</h1><p>나의 경험을 확인하고 공유 방법을 선택해 보세요.</p></div>' +
       '<img class="flow-pip" src="assets/pip-handoff.png" alt="자료를 전달하는 PIP"></div>' +
       '<form id="passport-form" data-id="' + esc(record.recordId) + '" data-scope="' + esc(visibility) + '" novalidate>' +
-      '<div class="trace-layout passport-layout"><article class="flow-card passport-summary"><div class="card-tools"><p class="muted">' +
+      '<div class="trace-layout passport-layout"><article class="passport-summary"><div class="card-tools"><p class="muted">' +
       esc(phaseLabel(record)) + '</p><a class="btn btn-line" href="#/trace?id=' +
-      esc(record.recordId) + '">수정하기</a></div>' + passportSummaryHtml(record) +
+      esc(record.recordId) + '">수정하기</a></div>' +
+      '<p class="passport-preview-note">다른 학생에게 이렇게 보여요.</p>' +
+      '<div class="passport-card" id="passport-preview">' + passportPreviewHtml(record, visibility, anonOn, fileShareOn) + "</div>" +
       '</article><aside class="flow-card"><h2>작성자 확인</h2><label class="check"><input type="checkbox" name="authorVerified"' +
       (authorOn ? " checked" : "") + '><span>경험카드 내용을 확인했습니다.</span></label><h2>공개 범위</h2>' +
       (heldByAdmin(record) ? '<p class="review-note">관리자가 공개를 중단했던 기록이에요. 내용을 고친 뒤 다시 요청해 주세요. 동아리 공개도 관리자 검토를 거쳐요.' + (shownReason(record.reviewComment) ? "<br>중단 사유: " + esc(record.reviewComment) : "") + "</p>" : "") +
@@ -4527,6 +4487,10 @@
   }
 
   var openCardId = "";
+  var openCardTools = false;      // MY ARCHIVE·#/card 주소로 연 팝업: 내 카드면 수정 버튼·수정 요청 사유
+  var cardReturn = "";            // #/card 주소로 넘어오기 직전 화면
+  var cardFallback = "#/";        // 주소로 바로 들어왔을 때 뒤에 둘 화면
+  var shownView = "";
   var ICON_DOWN = '<svg class="xp-down" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
   var ICON_FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5H9l2 2.5h8.500A1.500 1.500 0 0 1 21 8.500V18a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18z"/></svg>';
   function popupPara(text) { return '<p class="xp-text">' + esc(cardPhrase(text)) + "</p>"; }
@@ -4552,18 +4516,18 @@
     }).join("");
   }
   // 참고 자료: 자료 핵심 요약 · 첨부파일(공유 동의·권한이 있을 때만) · 자료로 알아보기
-  function popupMaterials(record) {
+  function popupMaterials(record, opts) {
     var user = currentUser();
-    var owner = !!user.authorId && record.authorId === user.authorId;
+    var owner = !opts.asOthers && !!user.authorId && record.authorId === user.authorId;
     var files = storedFiles(record);
     var parts = "";
     var summary = textOf(record, "summary");
     if (summary) parts += '<div class="xp-material"><h4>자료 핵심 요약</h4>' + popupPara(summary) + "</div>";
-    if (files.length && (owner || record.fileShareConsent === true)) {
+    if (files.length && !opts.noFiles && (owner || record.fileShareConsent === true)) {
       if (canDownloadFiles(record, user)) {
         parts += '<div class="xp-material detail-files"><h4>첨부파일</h4>' + files.map(function (file) {
           return '<button type="button" class="text-btn" data-download-file="' + esc(file.fileId) + '" data-record="' + esc(record.recordId) + '">' + esc(file.name) + " 내려받기</button>";
-        }).join("") + '<span class="field-hint" id="modal-file-status" role="status"></span></div>';
+        }).join("") + '<span class="field-hint" id="' + (opts.statusId || "modal-file-status") + '" role="status"></span></div>';
       } else if (!user.authorId && record.anonymous !== true) {
         parts += '<div class="xp-material"><h4>첨부파일</h4><p class="xp-text">' + files.length + '개 · <a class="text-link" href="#/login?next=' + encodeURIComponent("#/card/" + record.recordId) + '">로그인</a> 후 내려받을 수 있어요.</p></div>';
       }
@@ -4577,7 +4541,19 @@
     return parts ? '<section class="xp-materials"><h3>' + ICON_FOLDER + "참고 자료</h3>" + parts + "</section>" : "";
   }
   // 팝업(미리보기 포함): 활동 개요 → 문제와 해결 → 다음 사람을 위한 조언
-  function cardModalHtml(record, preview) {
+  function cardReturnedHtml(record) {
+    var reason = shownReason(record.reviewReason || record.reviewComment);
+    return '<p class="xp-return"><span class="xc-pill">수정 요청</span>' + (reason ? "<span>사유: " + esc(reason) + "</span>" : "") + "</p>";
+  }
+  // 내 카드 아래쪽: 기존 '내 기록 관리'(공개 범위)와 MY ARCHIVE의 수정·이어 쓰기 동작 그대로
+  function cardOwnerHtml(record) {
+    var key = phaseKey(record);
+    var edit = key === "pending" ? "" : '<a class="btn btn-blue" href="' + (key === "writing" ? continueHref(record) : editHref(record)) + '">수정하기</a>';
+    return '<div class="xp-owner"><a class="text-link" href="#/passport?id=' + encodeURIComponent(record.recordId) + '">내 기록 관리 →</a>' + edit + "</div>";
+  }
+  function cardModalHtml(record, preview, opts) {
+    opts = opts || {};
+    var mine = !!opts.tools && !!currentUser().authorId && record.authorId === currentUser().authorId;
     var legacy = isLegacyStory(record);
     var next = textOf(record, "nextTime");
     var lesson = textOf(record, "lesson");
@@ -4587,9 +4563,10 @@
       (next && lesson ? popupSub("배운 점", lesson) : "") : "";
     advice += popupSub("도움 된 자료·도구·연락처", textOf(record, "resources"));
     var meta = [recordGroupLabel(record) || "소속 미기록", authorLabel(record), record.year || "연도 미기록"].join(" · ");
-    var actions = preview || isAdmin() ? "" : cardActionsHtml(record, true);
-    return '<div class="xp"><div class="xp-top"><span class="xc-pill">' + esc(categoryLabel(record) || "유형 미기록") + "</span>" +
-      (preview ? '<small>경험카드 미리보기</small>' : "") + "</div>" +
+    var actions = preview || opts.peek || isAdmin() ? "" : cardActionsHtml(record, true);
+    return '<div class="xp">' + (mine && phaseKey(record) === "returned" ? cardReturnedHtml(record) : "") +
+      '<div class="xp-top"><span class="xc-pill">' + esc(categoryLabel(record) || "유형 미기록") + "</span>" +
+      (preview && !opts.page ? '<small>경험카드 미리보기</small>' : "") + "</div>" +
       '<p class="xp-title">' + esc(record.title || "제목 없음") + "</p>" +
       '<p class="xp-meta">' + esc(meta) + "</p>" +
       (facts.length ? '<dl class="xp-facts">' + facts.map(function (f) { return "<div><dt>" + f[0] + "</dt><dd>" + esc(f[1]) + "</dd></div>"; }).join("") + "</dl>" : "") +
@@ -4597,22 +4574,25 @@
       popupSection("01", legacy ? "활동" : "활동 개요", overview ? popupPara(overview) : "") +
       popupSection("02", legacy ? "어려움" : "문제와 해결", popupProblems(record, legacy)) +
       popupSection("03", legacy ? "배운 점" : "다음 사람을 위한 조언", advice) +
-      popupMaterials(record) +
-      (preview ? "" : recommendButtonsHtml(record)) +
-      (actions ? '<div class="xp-foot">' + actions + "</div>" : "") + "</div>";
+      popupMaterials(record, { asOthers: opts.page, noFiles: opts.peek, statusId: opts.page ? "passport-file-status" : "" }) +
+      (preview || opts.peek ? "" : recommendButtonsHtml(record)) +
+      (actions ? '<div class="xp-foot">' + actions + "</div>" : "") +
+      (mine ? cardOwnerHtml(record) : "") + "</div>";
   }
   // 팝업 머리에는 닫기(X)만 둔다. 동작 버튼은 맨 아래.
   function fillCardModal(record) {
     var body = document.getElementById("card-modal-body");
     var qaOpen = !!body.querySelector(".xp-qa[open]") && openCardId === record.recordId;
     document.getElementById("card-modal-actions").innerHTML = "";
-    body.innerHTML = cardModalHtml(record);
+    body.innerHTML = cardModalHtml(record, false, { tools: openCardTools, peek: !canView(record, currentUser()) });
     if (qaOpen && body.querySelector(".xp-qa")) body.querySelector(".xp-qa").open = true;
   }
-  function openCardModal(id) {
+  function openCardModal(id, tools) {
     var record = findRecord(id);
-    if (!record || !canView(record, currentUser())) return;
+    // tools 로 열 때만 관리자·지도교수의 '내용만 보기'(검토 중·수정 요청 카드)를 허용한다.
+    if (!record || !(canView(record, currentUser()) || (tools && staffPeek(record)))) return;
     openCardId = id;
+    openCardTools = !!tools;
     document.querySelector("#card-modal .modal-card").classList.remove("is-wide");
     document.querySelector("#card-modal .modal-card").classList.add("is-card");
     document.getElementById("card-modal-body").innerHTML = "";
@@ -4652,6 +4632,17 @@
       if (wide) wide.classList.remove("is-wide", "is-card");
     }
     openCardId = "";
+    openCardTools = false;
+  }
+
+  // 닫기(X·바깥·Esc): #/card/… 주소로 열었을 때는 주소도 뒤 화면으로 돌려놓는다.
+  function dismissCard() {
+    var modal = document.getElementById("card-modal");
+    var wasOpen = !!modal && !modal.hidden;
+    closePreview();
+    if (!wasOpen || parseRoute().view !== "detail") return;
+    if (cardReturn) window.history.back();
+    else location.replace(cardFallback);
   }
 
   function openLeave(target) {
@@ -4709,6 +4700,12 @@
     var scopeNote = document.getElementById("passport-scope-note");
     var scopeRecord = findRecord(form.getAttribute("data-id") || "");
     if (scopeNote && scopeRecord) scopeNote.textContent = passportScopeNote(scopeRecord, visibility);
+    var preview = document.getElementById("passport-preview");
+    if (preview && scopeRecord) {
+      var qaOpen = !!preview.querySelector(".xp-qa[open]");
+      preview.innerHTML = passportPreviewHtml(scopeRecord, visibility, anonNow, !!(form.elements.fileShareConsent && form.elements.fileShareConsent.checked));
+      if (qaOpen && preview.querySelector(".xp-qa")) preview.querySelector(".xp-qa").open = true;
+    }
     var clubInput = form.querySelector('input[value="club"]');
     var clubOk = visibility !== "club" || (clubInput && !clubInput.disabled);
     var verified = form.elements.authorVerified.checked === true;
@@ -6566,7 +6563,7 @@
     var active = mine.filter(function (item) { return item.conversationId === askUi.activeId; })[0] || null;
     var notice = askUi.notice ? "<p class=\"form-alert\" role=\"status\">" + esc(askUi.notice) + "</p>" : "";
     if (!active && !askUi.unsaved) {
-      var groups = askHomeGroups(currentUser());
+      var groups = askHomeGroups();
       var picked = groups.filter(function (group) { return group.id === askUi.homeCat; })[0];
       var chooser = picked
         ? '<p><button type="button" class="text-btn" data-ask-cat="">← 다른 주제</button></p><div class="ask-questions">' +
@@ -6623,18 +6620,11 @@
     if (qaTab) qaTab.setAttribute("aria-selected", qaOn ? "true" : "false");
   }
 
-  function askHomeGroups(user) {
+  function askHomeGroups() {
     var recommend = [
       "내 관심 분야와 관련된 경험카드가 있나요?",
       "참여할 만한 교내 활동은 어디서 찾나요?"
     ];
-    var sources = askSources(user);
-    if (sources.cards.some(function (card) { return card.title === "행사 운영 노하우"; })) {
-      recommend.push("행사 운영 노하우가 궁금해요.");
-    }
-    sources.cards.forEach(function (card) {
-      if (card && card.title && recommend.indexOf(card.title) === -1) recommend.push(card.title);
-    });
     return [
       { id: "card", title: "경험카드 작성", questions: ["경험카드는 어떻게 작성하나요?", "공개한 경험카드를 다시 비공개로 변경할 수 있나요?", "다른 학생의 경험카드를 저장할 수 있나요?"] },
       { id: "account", title: "계정 설정", questions: ["닉네임은 어떻게 바꾸나요?", "회원 탈퇴는 어떻게 하나요?"] },
@@ -7274,6 +7264,26 @@
       return;
     }
     if (gate.route) route = gate.route;
+    var cardRecord = cardRouteRecord(route);
+    if (cardRecord) { showCardRoute(cardRecord); return; }
+    paintView(route);
+    if (openCardId && !document.getElementById("card-modal").hidden) {
+      var openRecord = findRecord(openCardId);
+      if (openRecord && (canView(openRecord, currentUser()) || (openCardTools && staffPeek(openRecord)))) fillCardModal(openRecord);
+      else closePreview();
+    }
+    if (state.focusOnRender) {
+      var view = document.getElementById("view-" + route.view);
+      var heading = view ? view.querySelector("h1") : null;
+      if (heading) {
+        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+        heading.focus();
+      }
+      state.focusOnRender = false;
+    }
+  }
+
+  function paintView(route) {
     document.body.classList.remove("is-studio");
     activateView(route.view);
     updateNav(route.nav);
@@ -7299,20 +7309,30 @@
     if (route.view === "qa") renderQa(route);
     if (route.view === "ask") renderAsk();
     if (route.view === "knowledge") renderKnowledgeRead(route);
-    if (openCardId && !document.getElementById("card-modal").hidden) {
-      var openRecord = findRecord(openCardId);
-      if (openRecord && canView(openRecord, currentUser())) fillCardModal(openRecord);
-      else closePreview();
-    }
-    if (state.focusOnRender) {
-      var view = document.getElementById("view-" + route.view);
-      var heading = view ? view.querySelector("h1") : null;
-      if (heading) {
-        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-        heading.focus();
-      }
-      state.focusOnRender = false;
-    }
+    shownView = route.view;
+  }
+
+  function cardRouteRecord(route) {
+    if (route.view !== "detail") return null;
+    var id = decodeURIComponent(route.path.split("/")[2] || "");
+    var record = /^X[0-9A-Za-z]+$/.test(id) ? findRecord(id) : null;
+    if (!record || !isClubActivityRecord(record)) return null;
+    return canView(record, currentUser()) || staffPeek(record) ? record : null;
+  }
+
+  // #/card/… 주소: 별도 페이지 대신 라이브러리와 같은 팝업을 띄운다.
+  function showCardRoute(record) {
+    var user = currentUser();
+    var mine = !!user.authorId && record.authorId === user.authorId;
+    cardFallback = !user.authorId ? "#/" : (mine && user.role === "student" ? "#/archive" : "#/library/search");
+    // 앱 안에서 넘어왔으면 보던 화면을 그대로 두고, 주소로 바로 들어왔으면 뒤에 화면을 하나 그린다.
+    if (cardReturn && shownView && shownView !== "detail") updateUserUi();
+    else paintView(parseRoute(cardFallback));
+    document.title = "경험카드 · P∞INFINITE";
+    state.focusOnRender = false;
+    var modal = document.getElementById("card-modal");
+    if (openCardId === record.recordId && !modal.hidden) fillCardModal(record);
+    else openCardModal(record.recordId, true);
   }
 
   function setUser(id) {
@@ -7553,6 +7573,14 @@
       }
       // 경험카드 아무 곳이나 누르면 카드 전체 내용(상세)으로 이동. 버튼·링크는 각자 동작.
       // V5: 경험카드를 누르면 팝업으로 전체 내용을 보여 주고, 닫으면 보던 화면(홈·라이브러리)에 그대로 남는다.
+      // MY ARCHIVE: 카드 제목을 누르면 라이브러리와 같은 팝업 (주소는 그대로)
+      var archiveTitle = event.target.closest('#archive-root a.exp-title[href^="#/card/"]');
+      if (archiveTitle) {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        openCardModal(decodeURIComponent(archiveTitle.getAttribute("href").slice(7)), true);
+        return;
+      }
       var cardBox = event.target.closest("[data-card-link]");
       var onTitle = event.target.closest(".exp-title");
       if (cardBox && (onTitle || !event.target.closest("a, button, input, select, textarea, label"))) {
@@ -7565,7 +7593,7 @@
       if (download) {
         var fileRecord = findRecord(download.getAttribute("data-record"));
         if (!currentUser().authorId) { needLogin(); return; }
-        if (canDownloadFiles(fileRecord)) openStoredFile(fileRecord.recordId, download.getAttribute("data-download-file"), download.closest("#card-modal") ? "modal-file-status" : "detail-file-status");
+        if (canDownloadFiles(fileRecord)) openStoredFile(fileRecord.recordId, download.getAttribute("data-download-file"), download.closest("#card-modal") ? "modal-file-status" : "passport-file-status");
         return;
       }
       var bookmark = event.target.closest("[data-bookmark]");
@@ -8037,14 +8065,14 @@
       if (event.target.closest("[data-interest-reset]")) { interestNow = null; writeInterests(null); renderRecommend(); }
     });
 
-    document.getElementById("card-modal-close").addEventListener("click", closePreview);
+    document.getElementById("card-modal-close").addEventListener("click", dismissCard);
     bindWind();
     document.getElementById("archive-root").addEventListener("click", function (event) {
       var windSave = event.target.closest("[data-wind-save]");
       if (windSave && toggleWindSaved(windSave.getAttribute("data-wind-save"))) render();
     });
     document.getElementById("card-modal").addEventListener("click", function (event) {
-      if (event.target.id === "card-modal") closePreview();
+      if (event.target.id === "card-modal") dismissCard();
     });
     document.getElementById("leave-cancel").addEventListener("click", closeLeave);
     document.getElementById("saved-modal-ok").addEventListener("click", closeSavedPopup);
@@ -8062,7 +8090,7 @@
     document.addEventListener("keydown", function (event) {
       if (event.key !== "Escape") return;
       if (closeWindZoom()) return;
-      closePreview();
+      dismissCard();
       closeLeave();
     });
 
@@ -8194,16 +8222,20 @@
       result.textContent = inquiry.inquiryId + " 교육용 모의 접수로 이 브라우저에만 남겼습니다. 관리자에게 전송되지 않았습니다.";
     });
 
-    window.addEventListener("hashchange", function () {
+    window.addEventListener("hashchange", function (event) {
       onceSavedId = null;
       onceRouteKey = "";
       passportNotice = null;
       closePreview();
       closeLeave();
+      var from = String(event.oldURL || "");
+      from = from.indexOf("#") === -1 ? "#/" : from.slice(from.indexOf("#"));
+      if (location.hash.indexOf("#/card/") !== 0) cardReturn = "";
+      else if (from.indexOf("#/card/") !== 0) cardReturn = /^#\/(login|join|logout|demo|verify|pending|approved|reset)(?:[?\/]|$)/.test(from) ? "" : from;
       state.focusOnRender = true;
       closeMenus();
       render();
-      window.scrollTo(0, 0);
+      if (!cardReturn) window.scrollTo(0, 0);
     });
   }
 
@@ -8502,7 +8534,7 @@
     if (cloud.on && user.authorId && route.view === "auth" && (route.auth === "login" || route.auth === "join" || !route.auth)) return { redirect: "#/" };
     // 실서비스: 비로그인은 HOME·ABOUT(+개인정보 보호 안내)만. 홈의 최근 공개 카드 3장은 눌러서 볼 수 있다.
     if (route.view === "recommend" && isStaff(user)) return { redirect: "#/studio" };
-    if (route.view === "home" || route.view === "about" || route.view === "recommend" || route.view === "privacy" || route.view === "auth") return {};
+    if (route.view === "home" || route.view === "about" || route.view === "privacy" || route.view === "auth") return {};
     if (!user.authorId && route.view === "detail") {
       var guestId = decodeURIComponent(route.path.split("/")[2] || "");
       if (findRecord(guestId)) return {};

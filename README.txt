@@ -17,7 +17,7 @@ supabase/12_update.sql           : 운영기록에서 삭제된 대상 구분 (1
 supabase/13_update.sql           : Q&A 내 질문 삭제 (08 이후에 실행. 06은 실행하지 않음)
 trace-draft_요청서.md            : AI 함수(trace-draft) 담당자 전달용
 supabase/functions/trace-draft/  : AI 함수 코드 (Supabase 대시보드에 붙여넣고 Deploy)
-현재 캐시 버전: final38(index.html의 ?v= 값, style.css·script.js를 고치면 올리기)
+현재 캐시 버전: final43(index.html의 ?v= 값, style.css·script.js를 고치면 올리기)
 
 [연결된 것]
 - 회원가입: 가천대 메일 → 6자리 인증번호 → 닉네임·동아리 (3단계) / 로그인: 메일 + 비밀번호
@@ -28,7 +28,7 @@ supabase/functions/trace-draft/  : AI 함수 코드 (Supabase 대시보드에 �
     · 질문 받기 / 다듬기: 2단계에서 버튼을 누를 때 적은 글을 전송
     · 모델이 바쁘면(429·503) 한 번 더 시도 후 gemini-3.5-flash-lite 사용
     · 질문 받기 / 다듬기는 속도를 위해 gemini-3.5-flash-lite를 먼저 쓰고, 바쁘면 한 번 더 → 그래도 안 되면 gemini-3.5-flash
-- 비로그인: HOME·ABOUT·활동 추천, 홈의 최신 공개 카드 3장만
+- 비로그인: HOME·ABOUT, 홈의 최신 공개 카드 3장만 (활동 추천은 로그인 후)
 - 공개: 동아리원 공개는 바로, 학과 전체 공개는 관리자 승인 / 익명 선택 가능
 - 공개 중단: 관리자가 동아리·학과 카드 모두 중단 가능. 중단된 카드는 동아리 공개도 검토 후 다시 공개
 - 활동 추천: 위비티는 분야별 외부 링크 (주소는 script.js의 RECOMMEND_LINKS)

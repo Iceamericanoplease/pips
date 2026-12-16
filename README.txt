@@ -12,9 +12,12 @@ supabase/07_update.sql           : 동아리 바로 공개, 익명 공개, 운�
 supabase/08_update.sql           : 지도교수(보기 전용) 역할 (07 다음에 실행, 맨 아래에 지도교수 지정 안내)
 supabase/09_update.sql           : 지도교수는 Q&A 공개 질문만 보게 함 (08 다음에 실행)
 supabase/10_update.sql           : 회원관리 전체 목록(이메일 가림), 지도교수 좋아요·저장 허용 (09 다음에 실행)
+supabase/11_update.sql           : PIP STUDIO 동아리별 현황 숫자 (10 다음에 실행)
+supabase/12_update.sql           : 운영기록에서 삭제된 대상 구분 (11 다음에 실행)
+supabase/13_update.sql           : Q&A 내 질문 삭제 (08 이후에 실행. 06은 실행하지 않음)
 trace-draft_요청서.md            : AI 함수(trace-draft) 담당자 전달용
 supabase/functions/trace-draft/  : AI 함수 코드 (Supabase 대시보드에 붙여넣고 Deploy)
-현재 캐시 버전: final35(index.html의 ?v= 값, style.css·script.js를 고치면 올리기)
+현재 캐시 버전: final38(index.html의 ?v= 값, style.css·script.js를 고치면 올리기)
 
 [연결된 것]
 - 회원가입: 가천대 메일 → 6자리 인증번호 → 닉네임·동아리 (3단계) / 로그인: 메일 + 비밀번호
@@ -32,7 +35,7 @@ supabase/functions/trace-draft/  : AI 함수 코드 (Supabase 대시보드에 �
 - 교내 활동: Edge Function "get-wind-programs"가 돌려주는 WIND 공고를 카드로 표시 (이 사이트는 읽기만 함)
 
 [아직 브라우저에만 저장되는 것]
-ASK PIP 대화, 자료 관리, 동아리 관리, 저장한 WIND 공고(MY ARCHIVE '저장' 탭에서 확인)
+ASK PIP 대화, 자료 관리(메뉴 숨김), 저장한 WIND 공고(MY ARCHIVE '저장' 탭에서 확인)
 
 [주의]
 - config.js의 키는 공개돼도 되는 Publishable key입니다. Secret key / service_role 키는 넣지 마세요.

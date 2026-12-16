@@ -1907,7 +1907,8 @@
       return;
     }
     var user = currentUser();
-    if (!canView(record, user)) {
+    var peek = !canView(record, user) && staffPeek(record);   // 관리자·지도교수: 내용만 보기
+    if (!peek && !canView(record, user)) {
       root.innerHTML = '<a class="back-link" href="#/library">← Library</a><div class="paper-doc"><h1>이 경험카드는 열려 있지 않습니다.</h1><p>' + "이 기록은 지금 계정의 열람 범위 밖에 있습니다.</p></div>";
       return;
     }
@@ -1916,7 +1917,7 @@
     var owner = !!user.authorId && record.authorId === user.authorId;
     var files = storedFiles(record);
     var fileHtml = "";
-    if (files.length && (owner || record.fileShareConsent === true)) {
+    if (!peek && files.length && (owner || record.fileShareConsent === true)) {
       fileHtml = canDownloadFiles(record, user)
         ? '<div class="detail-files">' + files.map(function (file) {
           return '<button type="button" class="text-btn" data-download-file="' + esc(file.fileId) + '" data-record="' + esc(record.recordId) + '">첨부파일 ' + esc(file.name) + " 내려받기</button>";
@@ -1930,10 +1931,10 @@
       '<a class="exp-tab" href="' + libraryQuery(new URLSearchParams(), { cat: [normCategory(record.category) || "기타"] }) + '">' + esc(categoryLabel(record)) + "</a>" +
       '<div class="detail-head"><div><h1>' + esc(record.title) + "</h1>" +
       '<p class="exp-meta">' + metaLine(record) + "</p></div>" +
-      cardActionsHtml(record, true) + "</div>" +
+      (peek ? "" : cardActionsHtml(record, true)) + "</div>" +
       storyHtml(record, "h2") +
       fileHtml + ownerLink +
-      "</article>" + recommendButtonsHtml(record);
+      "</article>" + (peek ? "" : recommendButtonsHtml(record));
   }
 
   function ownRecords() {
@@ -2102,7 +2103,7 @@
   }
 
   function archiveCard(record, params) {
-    var reason = String(record.reviewReason || record.reviewComment || "").trim();
+    var reason = shownReason(record.reviewReason || record.reviewComment);
     var key = phaseKey(record);
     var note = "";
     if ((key === "returned" || key === "stopped") && reason) {
@@ -2370,7 +2371,7 @@
         ? '<button type="button" class="text-btn" data-withdraw="' + esc(record.recordId) + '">공개 철회</button>'
         : "";
       var note = "";
-      if (record.reviewComment) {
+      if (shownReason(record.reviewComment)) {
         var noteLabel = record.reviewAction === "unpublish" && record.status === "returned"
           ? "공개 중단 사유"
           : (record.status === "returned" ? "검토 의견" : "이전 검토 의견");
@@ -3086,7 +3087,7 @@
       esc(record.recordId) + '">수정하기</a></div>' + passportSummaryHtml(record) +
       '</article><aside class="flow-card"><h2>작성자 확인</h2><label class="check"><input type="checkbox" name="authorVerified"' +
       (authorOn ? " checked" : "") + '><span>경험카드 내용을 확인했습니다.</span></label><h2>공개 범위</h2>' +
-      (heldByAdmin(record) ? '<p class="review-note">관리자가 공개를 중단했던 기록이에요. 내용을 고친 뒤 다시 요청해 주세요. 동아리 공개도 관리자 검토를 거쳐요.' + (record.reviewComment ? "<br>중단 사유: " + esc(record.reviewComment) : "") + "</p>" : "") +
+      (heldByAdmin(record) ? '<p class="review-note">관리자가 공개를 중단했던 기록이에요. 내용을 고친 뒤 다시 요청해 주세요. 동아리 공개도 관리자 검토를 거쳐요.' + (shownReason(record.reviewComment) ? "<br>중단 사유: " + esc(record.reviewComment) : "") + "</p>" : "") +
       '<div class="choice-list">' +
       '<label><input type="radio" name="visibility" value="private"' + (visibility === "private" ? " checked" : "") + "><span>나만 보기</span></label>" +
       '<label><input type="radio" name="visibility" value="club"' + (visibility === "club" ? " checked" : "") + (clubAllowed ? "" : " disabled") +
@@ -3252,6 +3253,7 @@
   var studioTile = "";   // 고른 타일. 비어 있으면 검토 대기 유무로 정한다.
   var studioClub = "";   // 동아리 공개 목록의 동아리 선택
   var boardDoneOpen = false;  // Q&A 답변: '답변 완료' 묶음 펼침 (기본 접힘)
+  var boardFocus = "";        // 운영기록에서 누른 질문
   var boardEditing = {};      // 수정 중인 답변 id
   var boardDrafts = {};       // 아직 저장하지 않은 답변 글 (화면이 다시 그려져도 남긴다)
   var boardJustSaved = [];    // 방금 저장한 순서 (답변 완료 맨 위로)
@@ -3261,6 +3263,73 @@
     return returnedReviewRecords().concat(unpublishedRecords().filter(function (record) {
       return record.status === "returned";
     })).sort(byUpdated);
+  }
+
+  // 사유 없이 반려하던 때의 자동 문구는 사유로 보여 주지 않는다.
+  function shownReason(text) {
+    text = String(text || "").trim();
+    return text === "알림에서 반려했습니다." ? "" : text;
+  }
+  var REASON_PRESETS = [
+    "개인정보(이름·연락처 등)가 들어 있어요.",
+    "욕설·비하 등 부적절한 표현이 있어요.",
+    "성적이거나 불쾌감을 줄 수 있는 내용이 있어요.",
+    "특정 개인이나 단체를 비난하는 내용이 있어요.",
+    "첨부파일의 공개 가능 여부(저작권 등)를 확인해 주세요."
+  ];
+  // 사유 입력 창. 사유가 있어야만 done(사유)을 부른다.
+  function askReason(title, okLabel, done) {
+    var old = document.getElementById("reason-dialog");
+    if (old) old.remove();
+    var box = document.createElement("dialog");
+    box.id = "reason-dialog";
+    box.className = "reason-dialog";
+    box.innerHTML = '<form novalidate><h2>' + esc(title) + '</h2><p class="muted">사유는 작성자에게도 보여요.</p>' +
+      '<div class="reason-pills" role="group" aria-label="자주 쓰는 사유">' + REASON_PRESETS.map(function (text) {
+        return '<button type="button" class="reason-pill" aria-pressed="false">' + esc(text) + "</button>";
+      }).join("") + "</div>" +
+      '<label class="stack">사유<textarea name="reason" maxlength="1000" placeholder="직접 적어도 돼요."></textarea></label>' +
+      '<p class="form-alert" role="alert" hidden></p>' +
+      '<div class="reason-actions"><button type="button" class="btn btn-line" data-reason-cancel>취소</button><button type="submit" class="btn btn-blue">' + esc(okLabel) + "</button></div></form>";
+    var form = box.querySelector("form");
+    var area = form.elements.reason;
+    var alertLine = box.querySelector(".form-alert");
+    var pills = Array.prototype.slice.call(box.querySelectorAll(".reason-pill"));
+    function sync() {
+      pills.forEach(function (pill) { pill.setAttribute("aria-pressed", area.value.indexOf(pill.textContent) === -1 ? "false" : "true"); });
+      if (area.value.trim()) alertLine.hidden = true;
+    }
+    function close() {
+      window.removeEventListener("hashchange", close);
+      if (box.open) box.close();
+      box.remove();
+    }
+    pills.forEach(function (pill) {
+      pill.addEventListener("click", function () {
+        var text = pill.textContent;
+        if (area.value.indexOf(text) === -1) area.value = (area.value.trim() ? area.value.trim() + " " : "") + text;
+        else area.value = area.value.split(text).join("").replace(/ {2,}/g, " ").trim();
+        sync();
+      });
+    });
+    area.addEventListener("input", sync);
+    box.querySelector("[data-reason-cancel]").addEventListener("click", close);
+    box.addEventListener("cancel", function (event) { event.preventDefault(); close(); });
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      var reason = area.value.trim().slice(0, 1000);
+      if (!reason) {
+        alertLine.textContent = "사유를 선택하거나 적어 주세요.";
+        alertLine.hidden = false;
+        return;
+      }
+      close();
+      done(reason);
+    });
+    window.addEventListener("hashchange", close);
+    document.body.appendChild(box);
+    box.showModal();
   }
 
   function studioDayNo(iso) {
@@ -3280,13 +3349,12 @@
     if (kind === "pending") {
       main = '<details><summary><strong>' + title + "</strong><small>" + esc(meta.concat(shareScopeLabel(record), "내용 보기").filter(Boolean).join(" · ")) + "</small></summary>" +
         storyHtml(record, "h4") + "</details>" +
-        (record.needsReview === true ? '<p class="review-note">공개 중단 후 다시 요청한 기록이에요.' + (record.reviewComment ? " 이전 사유: " + esc(record.reviewComment) : "") + "</p>" : "");
+        (record.needsReview === true ? '<p class="review-note">공개 중단 후 다시 요청한 기록이에요.' + (shownReason(record.reviewComment) ? " 이전 사유: " + esc(record.reviewComment) : "") + "</p>" : "");
       side = '<button type="button" class="btn btn-blue" data-notice-action="approve" data-id="' + id + '">승인</button>' +
         '<button type="button" class="btn btn-line" data-notice-action="return" data-id="' + id + '">반려</button>';
     } else if (kind === "returned") {
       if (record.reviewAction === "unpublish") meta.push("공개 중단");
-      var reason = String(record.reviewReason || record.reviewComment || "").trim();
-      if (reason === "알림에서 반려했습니다.") reason = "";   // 사유 없이 반려한 자동 문구
+      var reason = shownReason(record.reviewReason || record.reviewComment);
       main = "<strong>" + title + "</strong><small>" + esc(meta.filter(Boolean).join(" · ")) + "</small>" +
         (reason ? '<p class="studio-reason">돌려보낸 이유: ' + esc(reason) + "</p>" : "");
       side = '<span class="studio-days">' + esc(studioDayNo(record.reviewedAt || record.updatedAt)) + "</span>";
@@ -3423,22 +3491,141 @@
       '<aside class="review-panel">' + form + "</aside></div>";
   }
 
+  var logFilter = "", logPeriod = "month", logShown = 20;
+  var LOG_TYPES = [["approve", "공개 승인"], ["return", "수정 요청"], ["unpublish", "공개 중단"], ["qa", "Q&A 답변"]];
+  var LOG_PERIODS = [["week", "이번 주"], ["month", "이번 달"], ["term", "이번 학기"], ["all", "전체"]];
+  var LOG_STATUS = { draft: "작성 중", pending: "검토 중", approved: "공개", returned: "수정 요청", private: "비공개", published: "게시 중", withdrawn: "게시 중단", verified: "검토 완료", none: "미검토", closed: "운영 종료", active: "운영 중", rejected: "거절", archived: "보관", email_pending: "메일 인증 전", dept_pending: "학과 승인 대기", suspended: "이용 정지", student: "학생", admin: "관리자", professor: "교수", supervisor: "지도교수" };
+
+  // 네 가지 처리가 아니면 "" (그 밖). 예전 기록에도 '수정 요청'이 있어 대상 종류를 함께 본다.
+  function logKind(item) {
+    if (item.targetType === "qa") return "qa";
+    if (item.targetType && item.targetType !== "record") return "";
+    var hit = LOG_TYPES.filter(function (type) { return type[0] !== "qa" && type[1] === item.action; })[0];
+    return hit ? hit[0] : "";
+  }
+  // 이번 주는 월요일부터, 학기는 3월 1일·9월 1일부터.
+  function logStart(period) {
+    var now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    if (period === "week") return new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7));
+    if (period === "month") return new Date(y, m, 1);
+    if (period === "term") return m >= 8 ? new Date(y, 8, 1) : m >= 2 ? new Date(y, 2, 1) : new Date(y - 1, 8, 1);
+    return null;
+  }
+  function logDayLabel(date) {
+    var now = new Date();
+    return (date.getFullYear() !== now.getFullYear() ? date.getFullYear() + "년 " : "") + (date.getMonth() + 1) + "월 " + date.getDate() + "일" +
+      (date.toDateString() === now.toDateString() ? " (오늘)" : "");
+  }
+  function logTime(date) {
+    return ("0" + date.getHours()).slice(-2) + ":" + ("0" + date.getMinutes()).slice(-2);
+  }
+  function logNickname(id) {
+    var row = (cloud.directory || []).filter(function (item) { return item.id === id; })[0];
+    if (row && row.nickname) return row.nickname;
+    var me = currentUser();
+    return id === me.authorId && me.displayName ? me.displayName : "";
+  }
+  // 대상이 서버에 남아 있는지: true 지워짐 / false 있지만 지금 계정은 볼 수 없음 / null 모름
+  function logGone(kind, id) {
+    if (!cloud.on) return true;
+    var hit = cloud.logTargets && cloud.logTargets[kind + ":" + id];
+    return hit ? !hit.found : null;
+  }
+  // 관리자·지도교수가 운영기록에서 검토 중·수정 요청 카드를 열어 볼 수 있는지
+  function staffPeek(record) {
+    return isStaff() && isClubActivityRecord(record) && record.held !== true && record.visibility !== "private" &&
+      (record.status === "pending" || record.status === "returned");
+  }
+  function logTargetHtml(item, kind) {
+    var id = item.recordId || item.targetId || "";
+    var deleted = "<span>(삭제된 기록)</span>";
+    if (kind === "qa") {
+      var post = boardPosts().filter(function (p) { return p.id === id; })[0];
+      if (post) {
+        var body = String(post.body || "").replace(/\s+/g, " ");
+        return '<a href="#/studio/board" data-log-qa="' + esc(id) + '">' + esc(body.length > 34 ? body.slice(0, 34) + "…" : body) + "</a>";
+      }
+      var qaGone = isAdmin() && state.boardMode === "ok" ? true : logGone("qa", id);
+      return qaGone === true ? deleted : "<span>" + (qaGone === false ? "(비공개 질문)" : "(질문을 불러올 수 없어요)") + "</span>";
+    }
+    if (item.targetType && item.targetType !== "record") {
+      var names = { member: "회원", club: "동아리", question: "질문", answer: "답변", knowledge: "지식자료", faq: "이용 안내" };
+      var name = item.targetType === "club" ? clubShortLabel(id) : item.targetType === "member" ? logNickname(id) : "";
+      return "<span>" + esc([names[item.targetType] || item.targetType, name || id].filter(Boolean).join(" · ")) + "</span>";
+    }
+    var record = findRecord(id);
+    if (record) {
+      var label = esc([record.title || "제목 없음", recordGroupLabel(record)].filter(Boolean).join(" · "));
+      return canView(record, currentUser()) || staffPeek(record) ? '<a href="#/card/' + esc(id) + '">' + label + "</a>" : "<span>" + label + "</span>";
+    }
+    var gone = logGone("record", id);
+    if (gone === true) return deleted;
+    var hit = cloud.logTargets && cloud.logTargets["record:" + id];
+    var title = item.title || (gone === false ? "(지금은 볼 수 없는 카드)" : "(제목을 불러올 수 없어요)");
+    return "<span>" + esc([title, clubShortLabel(item.groupId || (hit && hit.club_id))].filter(Boolean).join(" · ")) + "</span>";
+  }
+  function logRowHtml(item) {
+    var kind = logKind(item);
+    var change = [item.beforeStatus, item.afterStatus].filter(Boolean).map(function (value) {
+      return String(value).split("/").map(function (word) { return LOG_STATUS[word] || word; }).join("·");
+    }).join(" → ");
+    var reason = shownReason(item.reason);
+    return '<li class="log-row"><span class="log-time">' + logTime(new Date(item.createdAt)) + "</span>" +
+      '<span class="log-kind' + (kind ? " k-" + kind : "") + '">' + esc(item.action || "처리") + "</span>" +
+      '<span class="log-target">' + logTargetHtml(item, kind) + (change ? '<small class="log-change">' + esc(change) + "</small>" : "") + "</span>" +
+      '<span class="log-who">' + esc(logNickname(item.adminId) || "관리자") + "</span>" +
+      (reason ? '<p class="log-reason">사유: ' + esc(reason) + "</p>" : "") + "</li>";
+  }
+
   function logsHtml() {
-    var items = state.logs.slice().sort(function (a, b) {
+    var start = logStart(logPeriod);
+    var items = state.logs.filter(function (item) { return !start || new Date(item.createdAt) >= start; }).sort(function (a, b) {
       return String(b.createdAt).localeCompare(String(a.createdAt));
     });
-    var body = items.length
-      ? items.map(function (item) {
-        var kind = item.targetType === "question" ? "질문" : item.targetType === "answer" ? "답변" : item.targetType === "knowledge" ? "지식자료" : item.targetType === "faq" ? "이용 안내" : item.targetType === "member" ? "회원" : item.targetType === "club" ? "동아리" : "경험카드";
-        var target = item.targetId || item.recordId || "";
-        var reason = String(item.reason || "").trim();
-        var change = [item.beforeStatus, item.afterStatus].filter(Boolean).join(" → ");
-        return '<article class="log-card"><div class="log-top"><span class="status-badge">' + esc(item.action || "처리") + "</span><strong>" + esc(kind) + "</strong></div>" +
-          (reason ? "<p>" + esc(reason) + "</p>" : "") +
-          '<p class="log-meta">' + esc([formatDate(item.createdAt), change].filter(Boolean).join(" · ")) + "</p></article>";
-      }).join("")
-      : '<p class="empty">저장된 운영기록이 없습니다.</p>';
-    return "<header class=\"studio-block\"><h1>운영기록</h1><p>경험카드 승인, 자료, 회원과 동아리 처리 이력이 이 목록에 남습니다.</p></header><div class=\"log-list\">" + body + "</div>";
+    var stats = LOG_TYPES.map(function (type) {
+      var n = items.filter(function (item) { return logKind(item) === type[0]; }).length;
+      return '<div class="log-stat">' + esc(type[1]) + "<strong>" + n + "</strong></div>";
+    }).join("");
+    var pills = [["", "전체"]].concat(LOG_TYPES).map(function (type) {
+      return '<button type="button" class="log-pill" data-log-filter="' + type[0] + '" aria-pressed="' + (logFilter === type[0]) + '">' + esc(type[1]) + "</button>";
+    }).join("");
+    var options = LOG_PERIODS.map(function (period) {
+      return '<option value="' + period[0] + '"' + (logPeriod === period[0] ? " selected" : "") + ">" + period[1] + "</option>";
+    }).join("");
+    var rows = logFilter ? items.filter(function (item) { return logKind(item) === logFilter; }) : items;
+    var days = [];
+    rows.slice(0, logShown).forEach(function (item) {
+      var label = logDayLabel(new Date(item.createdAt));
+      if (!days.length || days[days.length - 1].label !== label) days.push({ label: label, rows: [] });
+      days[days.length - 1].rows.push(logRowHtml(item));
+    });
+    var list = days.length
+      ? '<div class="log-table">' + days.map(function (day) {
+        return '<h2 class="log-day">' + esc(day.label) + '</h2><ul class="log-rows">' + day.rows.join("") + "</ul>";
+      }).join("") + "</div>"
+      : '<p class="empty">' + (state.logs.length ? "이 기간에 해당하는 기록이 없어요." : "저장된 운영기록이 없습니다.") + "</p>";
+    return "<header class=\"studio-block\"><h1>운영기록</h1><p>경험카드 승인, 자료, 회원과 동아리 처리 이력이 이 목록에 남습니다.</p></header>" +
+      '<div class="log-stats">' + stats + "</div>" +
+      '<div class="log-bar"><div class="log-pills">' + pills + '</div><select id="log-period" class="log-period" aria-label="기간">' + options + "</select></div>" +
+      list + (rows.length > logShown ? '<button type="button" class="btn btn-line log-more" data-log-more>더 보기</button>' : "");
+  }
+  // 지운 대상과 '볼 수 없는' 대상을 구분하려고, 운영기록 화면을 열 때 서버에 확인한다.
+  function loadLogTargets() {
+    return cloud.client.rpc("admin_log_targets").then(function (res) {
+      if (res.error) return null;
+      var map = {};
+      (res.data || []).forEach(function (row) { map[row.kind + ":" + row.target_id] = row; });
+      return map;
+    }, function () { return null; });
+  }
+  function refreshLogTargets() {
+    if (!cloud.on || !cloud.user) return;
+    cloud.queue.then(loadLogTargets).then(function (map) {
+      if (!map || JSON.stringify(map) === JSON.stringify(cloud.logTargets)) return;
+      cloud.logTargets = map;
+      var route = parseRoute();
+      if (route.view === "studio" && route.section === "logs") renderStudio();
+    });
   }
 
   function laterHtml(section) {
@@ -3556,13 +3743,14 @@
 
   function renderStudioAlert() {}
 
-  function unpublishRecord(recordId) {
+  function unpublishRecord(recordId, reason) {
     if (!isAdmin() || state.recordsMode !== "ok" || state.logsMode !== "ok") return;
     var record = findRecord(recordId);
     if (!record || !canUnpublish(record)) return;
-    var reason = window.prompt("‘" + (record.title || "제목 없음") + "’ 공개를 중단할까요?\n중단 이유(선택) — 적으면 작성자에게도 보여요.");
-    if (reason === null) return;
-    reason = reason.trim().slice(0, 1000);
+    if (!reason) {
+      askReason("‘" + (record.title || "제목 없음") + "’ 공개를 중단할까요?", "공개 중단", function (text) { unpublishRecord(recordId, text); });
+      return;
+    }
     var now = new Date().toISOString();
     var before = record.status;
     record.reviewedBy = currentUser().authorId;
@@ -3578,22 +3766,27 @@
     persistRecords();
     state.logs.push({
       logId: nextLogId(), adminId: currentUser().authorId, recordId: record.recordId,
-      action: "공개 중단", beforeStatus: before, afterStatus: record.status, reason: reason, createdAt: now
+      action: "공개 중단", beforeStatus: before, afterStatus: record.status, reason: reason, createdAt: now,
+      title: record.title || "", groupId: record.groupId || ""
     });
     persistLogs();
     studioNotice = "공개를 중단했어요. 라이브러리에서 빠졌어요.";
     render();
   }
 
-  function commitNoticeReview(recordId, action) {
+  function commitNoticeReview(recordId, action, reason) {
     if (!isAdmin() || state.recordsMode !== "ok" || state.logsMode !== "ok") return;
     var record = findRecord(recordId);
     if (!record || !canApprove(record)) return;
     if (action !== "approve" && action !== "return") return;
+    if (action === "return" && !reason) {
+      askReason("‘" + (record.title || "제목 없음") + "’ 카드를 반려할까요?", "반려", function (text) { commitNoticeReview(recordId, action, text); });
+      return;
+    }
     var now = new Date().toISOString();
     var before = record.status;
     var snap = cloneRecord(record);
-    var comment = action === "return" ? "알림에서 반려했습니다." : "";
+    var comment = action === "return" ? reason : "";
     record.reviewedBy = currentUser().authorId;
     record.reviewedAt = now;
     record.reviewComment = comment;
@@ -3621,7 +3814,9 @@
       beforeStatus: before,
       afterStatus: record.status,
       reason: comment,
-      createdAt: now
+      createdAt: now,
+      title: record.title || "",
+      groupId: record.groupId || ""
     });
     if (!persistLogs()) {
       state.logs.pop();
@@ -3674,7 +3869,8 @@
     }
     var route = parseRoute();
     var section = route.section || "home";
-    if (section === "review" || section === "qa" || section === "faq") {
+    // 자료 관리(knowledge)는 메뉴에서 숨겼다. 서버 저장으로 바꾸면 이 줄과 index.html의 hidden을 풀면 된다.
+    if (section === "review" || section === "qa" || section === "faq" || section === "knowledge") {
       location.hash = "#/studio";
       return;
     }
@@ -3704,6 +3900,17 @@
     syncQaConditional(document.getElementById("knowledge-form"));
     syncKnowledgeForm();
     if (isSupervisor()) studioViewOnly(main);
+    if (section === "clubs") refreshClubStats();
+    if (section === "logs") refreshLogTargets();
+    if (section === "board") refreshBoard();
+    if (section === "board" && boardFocus) {
+      var focusId = boardFocus;
+      boardFocus = "";
+      window.setTimeout(function () {
+        var node = main.querySelector('[data-post-id="' + focusId + '"]');
+        if (node) node.scrollIntoView({ block: "center" });
+      }, 0);
+    }
   }
 
   function showOnceForm() {
@@ -5643,6 +5850,9 @@
   }
 
   function logQa(action, targetType, targetId, before, after, reason) {
+    // 이 함수를 쓰는 곳(예전 Q&A·자료·FAQ·회원·동아리 처리)은 모두 브라우저에만 저장된다.
+    // 서버에는 반영되지 않으므로 운영기록도 남기지 않는다. 경험카드 승인·반려·공개 중단 기록은 따로 남는다.
+    if (cloud.on) return true;
     var now = new Date().toISOString();
     var log = {
       logId: nextLogId(),
@@ -6437,7 +6647,8 @@
     if (state.boardMode === "missing") return '<div class="flow-card"><p>Q&A 게시판은 서버 설정을 적용한 뒤에 열립니다. Supabase에서 04_update.sql을 실행해 주세요.</p></div>';
     if (state.boardMode !== "ok") return '<div class="flow-card"><p>Q&A를 불러오지 못했어요. 새로고침해 주세요.</p></div>';
     var list = boardPosts().map(function (post) {
-      return boardPostHead(post) + (boardAnswered(post) ? boardAnswerHtml(post) : '<p class="muted">답변 대기</p>') + "</article>";
+      var tools = canDeleteQuestion(post) ? ' <button type="button" class="qa-del" data-board-delete="' + esc(post.id) + '">삭제</button>' : "";
+      return boardPostHead(post, tools) + (boardAnswered(post) ? boardAnswerHtml(post) : '<p class="muted">답변 대기</p>') + "</article>";
     }).join("");
     var staffNote = isAdmin() ? '<p class="qa-staff-note">답변은 <a href="#/studio/board">PIP STUDIO → Q&A 답변</a>에서 달 수 있어요.</p>'
       : isSupervisor() ? '<p class="qa-staff-note">지도교수 계정은 보기만 할 수 있어요.</p>' : "";
@@ -6449,6 +6660,81 @@
       '<button class="btn btn-blue" type="submit">질문 등록</button><p id="board-alert" class="form-alert" role="alert" hidden></p></form>';
     return '<div class="flow-card">' + staffNote + '<h2>Q&A</h2><p>챗봇이 답하기 어려운 질문을 남겨 주세요. 관리자가 답변합니다.</p>' +
       (list ? '<div class="qa-board-list">' + list + "</div>" : '<p class="empty">아직 질문이 없습니다.</p>') + compose + "</div>";
+  }
+
+  // 내 질문만 지울 수 있다. 관리자·지도교수에게는 버튼이 없다. (서버는 13_update.sql이 막는다)
+  function canDeleteQuestion(post) {
+    return !!(cloud.on && cloud.user && post && post.author_id === cloud.user.id && !isStaff());
+  }
+  function fetchBoard() {
+    return cloud.client.from("qa_posts").select("*").order("created_at", { ascending: false }).then(function (res) {
+      return res.error ? null : (res.data || []);
+    }, function () { return null; });
+  }
+  // PIP STUDIO Q&A를 열 때 새 목록을 받는다(학생이 지운 질문이 빠지도록). 달라졌을 때만 다시 그린다.
+  function refreshBoard() {
+    if (!cloud.on || !cloud.user) return;
+    fetchBoard().then(function (rows) {
+      if (!rows || JSON.stringify(rows) === JSON.stringify(state.board)) return;
+      state.board = rows;
+      var route = parseRoute();
+      if (route.view === "studio" && route.section === "board") renderStudio();
+    });
+  }
+  // 사이트 안 확인 팝업 (흰 틀 + 베이지 상자)
+  function confirmPopup(message, okLabel, onOk) {
+    var old = document.getElementById("confirm-modal");
+    if (old) old.remove();
+    var opener = document.activeElement;
+    var box = document.createElement("div");
+    box.id = "confirm-modal";
+    box.className = "modal";
+    box.innerHTML = '<div class="modal-card confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-text"><div class="confirm-box">' +
+      '<p id="confirm-text">' + esc(message) + '</p><div class="confirm-actions">' +
+      '<button type="button" class="btn btn-line" data-confirm-no>취소</button>' +
+      '<button type="button" class="btn btn-blue" data-confirm-yes>' + esc(okLabel) + "</button></div></div></div>";
+    var no = box.querySelector("[data-confirm-no]");
+    var yes = box.querySelector("[data-confirm-yes]");
+    function close() {
+      window.removeEventListener("hashchange", close);
+      document.removeEventListener("keydown", onKey, true);
+      box.remove();
+      if (opener && document.body.contains(opener)) opener.focus();
+    }
+    function onKey(event) {
+      if (event.key === "Escape") { event.preventDefault(); close(); }
+      else if (event.key === "Tab") { event.preventDefault(); (document.activeElement === no ? yes : no).focus(); }
+    }
+    no.addEventListener("click", close);
+    yes.addEventListener("click", function () { close(); onOk(); });
+    box.addEventListener("click", function (event) { if (event.target === box) close(); });
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("hashchange", close);
+    document.body.appendChild(box);
+    no.focus();
+  }
+  // 그사이 답변이 달렸을 수 있어, 새 목록을 받은 뒤에 어떤 말로 물을지 정한다.
+  function askDeleteQuestion(button) {
+    var id = button.getAttribute("data-board-delete");
+    button.disabled = true;
+    fetchBoard().then(function (rows) {
+      button.disabled = false;
+      if (rows) state.board = rows;
+      var post = (state.board || []).filter(function (item) { return item.id === id; })[0];
+      if (rows) render();
+      if (!post || !canDeleteQuestion(post)) return;
+      confirmPopup(boardAnswered(post) ? "관리자 답변도 함께 사라져요. 삭제할까요?" : "질문을 삭제할까요?", "삭제", function () { deleteQuestion(id); });
+    });
+  }
+  function deleteQuestion(id) {
+    cloud.client.from("qa_posts").delete().eq("id", id).select("id").then(function (res) {
+      if (res.error) throw res.error;
+      if (!res.data || !res.data.length) throw new Error("no_permission");
+      state.board = (state.board || []).filter(function (post) { return post.id !== id; });
+      render();
+    }).catch(function () {
+      pipToast("질문을 삭제하지 못했어요. 다시 시도해 주세요.");
+    });
   }
 
   function submitBoard(form) {
@@ -7516,6 +7802,10 @@
     var askClear = document.getElementById("ask-clear");
     if (askClear) askClear.addEventListener("click", deleteAllAsks);
     var askView = document.getElementById("view-ask");
+    if (askView) askView.addEventListener("click", function (event) {
+      var remove = event.target.closest && event.target.closest("[data-board-delete]");
+      if (remove) askDeleteQuestion(remove);
+    });
     if (askView) askView.addEventListener("submit", function (event) {
       if (event.target && event.target.id === "board-form") {
         event.preventDefault();
@@ -8650,21 +8940,21 @@
     return row.member_kind === "guest" ? "비동아리원" : "-";
   }
   // 서버의 전체 회원 목록. 이메일은 DB에서 앞 2글자만 남기고 가려서 내려온다.
-  function directoryTableHtml(tab) {
+  function directoryTableHtml() {
     if (!cloud.directory) return '<p class="empty">회원 목록을 불러오지 못했어요. Supabase에서 10_update.sql을 실행했는지 확인해 주세요.</p>';
-    var rows = cloud.directory.filter(function (row) { return tab === "all" || row.status === "dept_pending"; });
-    return '<div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>소속 동아리</th><th>역할</th><th>상태</th><th>가입일</th><th>처리</th></tr></thead><tbody>' +
+    var rows = cloud.directory;
+    return '<div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>소속 동아리</th><th>역할</th><th>상태</th><th>가입일</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (row) {
         return "<tr><td>" + esc(row.nickname || "닉네임 없음") + (row.email_masked ? '<br><small class="muted">' + esc(row.email_masked) + "</small>" : "") + "</td><td>" + esc(memberClubsText(row)) +
-          "</td><td>" + esc(roleLabel(row.role)) + "</td><td>" + esc(accountLabel(row.status)) + "</td><td>" + esc(formatDate(row.created_at)) + "</td><td></td></tr>";
-      }).join("") : '<tr><td colspan="6">표시할 회원이 없습니다.</td></tr>') +
+          "</td><td>" + esc(roleLabel(row.role)) + "</td><td>" + esc(accountLabel(row.status)) + "</td><td>" + esc(formatDate(row.created_at)) + "</td></tr>";
+      }).join("") : '<tr><td colspan="5">표시할 회원이 없습니다.</td></tr>') +
       "</tbody></table></div>";
   }
 
   function membersAdminHtml(params) {
-    var tab = params.get("tab") === "pending" ? "pending" : "all";
-    var head = '<header class="studio-block"><h1>회원관리</h1><p>가입 승인과 역할 부여는 운영 관리자만 할 수 있어요. 권한은 서버(DB)에서 확인돼요.</p></header><p><a href="#/studio/members">전체</a> · <a href="#/studio/members?tab=pending">학과 승인 대기</a></p>';
-    if (cloud.on) return head + directoryTableHtml(tab);
+    var tab = !cloud.on && params.get("tab") === "pending" ? "pending" : "all";
+    var head = '<header class="studio-block"><h1>회원관리</h1><p>가입 승인과 역할 부여는 운영 관리자만 할 수 있어요. 권한은 서버(DB)에서 확인돼요.</p></header><p><a href="#/studio/members">전체</a>' + (cloud.on ? "" : ' · <a href="#/studio/members?tab=pending">학과 승인 대기</a>') + "</p>";
+    if (cloud.on) return head + directoryTableHtml();
     var rows = state.members.filter(function (item) { return tab === "all" || item.accountStatus === "dept_pending"; });
     return head + '<div class="table-wrap"><table class="data-table"><thead><tr><th>계정</th><th>이름</th><th>역할</th><th>상태</th><th>처리</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (item) {
@@ -8685,20 +8975,36 @@
     return '<button type="button" class="btn btn-line" data-member-action="' + action + '" data-id="' + esc(id) + '">' + label + "</button> ";
   }
 
+  // 동아리 관리: 읽기 전용 현황. 숫자는 DB 함수 club_overview()가 센다.
   function clubsAdminHtml() {
-    var pending = state.requests.filter(function (item) { return item.status === "pending" && (item.kind === "register" || item.kind === "leader"); });
-    var clubs = state.clubs.slice();
-    return '<header class="studio-block"><h1>동아리 관리</h1><p>동아리 등록 승인은 운영 관리자가 합니다. 동아리 대표는 자기 동아리 회원만 승인합니다.</p></header><h2>승인 대기</h2>' +
-      (pending.length ? pending.map(function (item) {
-        var club = findClub(item.clubId);
-        return '<article class="row-card"><span>' + (item.kind === "leader" ? "대표 변경" : "등록") + " · " + esc(club ? club.name : item.clubId) + '</span><span class="row-actions"><button type="button" class="btn btn-blue" data-club-action="approve" data-id="' + esc(item.requestId) + '">승인</button><button type="button" class="btn btn-line" data-club-action="reject" data-id="' + esc(item.requestId) + '">거절</button></span></article>';
-      }).join("") : '<p class="empty">대기 중인 동아리 요청이 없습니다.</p>') +
-      "<h2>동아리 목록</h2><div class=\"table-wrap\"><table class=\"data-table\"><thead><tr><th>동아리</th><th>상태</th><th>구성원</th><th>처리</th></tr></thead><tbody>" +
-      clubs.map(function (club) {
-        var count = state.memberships.filter(function (item) { return item.clubId === club.clubId && item.status === "active"; }).length;
-        var close = club.status === "active" ? '<button type="button" class="btn btn-line" data-club-close="' + esc(club.clubId) + '">운영 종료</button>' : "";
-        return "<tr><td>" + esc(club.name) + "</td><td>" + esc(club.status) + "</td><td>" + count + "</td><td>" + close + "</td></tr>";
+    var head = '<header class="studio-block"><h1>동아리 관리</h1><p>동아리별 구성원과 기록 현황이에요. 학기별 운영 보고에 활용할 수 있어요.</p></header><h2>동아리 목록</h2>';
+    var rows = cloud.on ? cloud.clubStats : state.clubs.filter(function (club) { return club.status === "active"; }).map(function (club) {
+      function count(test) { return state.records.filter(function (r) { return r.groupId === club.clubId && test(r); }).length; }
+      return {
+        name: club.name,
+        members: state.memberships.filter(function (m) { return m.clubId === club.clubId && m.status === "active"; }).length,
+        cards: count(function (r) { return r.status === "approved" && r.visibility !== "private"; }),
+        pending: count(function (r) { return r.status === "pending" && r.visibility !== "private"; })
+      };
+    });
+    if (!rows) return head + '<p class="empty">동아리 현황을 불러오지 못했어요. Supabase에서 11_update.sql을 실행했는지 확인해 주세요.</p>';
+    return head + '<div class="table-wrap"><table class="data-table"><thead><tr><th>동아리</th><th>상태</th><th>구성원</th><th>경험카드</th><th>승인 대기</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        return "<tr><td>" + esc(row.name) + "</td><td>운영 중</td><td>" + Number(row.members || 0) + "</td><td>" + Number(row.cards || 0) + "</td><td>" + Number(row.pending || 0) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
+  }
+  function loadClubStats() {
+    return cloud.client.rpc("club_overview").then(function (res) { return res.error ? null : (res.data || []); }, function () { return null; });
+  }
+  // 동아리 관리 화면을 열 때마다 새 숫자를 받는다. 값이 달라졌을 때만 다시 그린다.
+  function refreshClubStats() {
+    if (!cloud.on || !cloud.user) return;
+    cloud.queue.then(loadClubStats).then(function (rows) {
+      if (!rows || JSON.stringify(rows) === JSON.stringify(cloud.clubStats)) return;
+      cloud.clubStats = rows;
+      var route = parseRoute();
+      if (route.view === "studio" && route.section === "clubs") renderStudio();
+    });
   }
 
   // LocalStorage has no multi-key transaction. Keep a snapshot and roll back written keys on failure.
@@ -9060,6 +9366,19 @@
         return;
       }
       if (event.target.closest("[data-board-fold]")) { boardDoneOpen = !boardDoneOpen; renderStudio(); }
+      var logPill = event.target.closest("[data-log-filter]");
+      if (logPill) { logFilter = logPill.getAttribute("data-log-filter"); logShown = 20; renderStudio(); return; }
+      if (event.target.closest("[data-log-more]")) { logShown += 20; renderStudio(); return; }
+      var logQaLink = event.target.closest("[data-log-qa]");
+      if (logQaLink) { boardFocus = logQaLink.getAttribute("data-log-qa"); boardDoneOpen = true; }
+    });
+    document.getElementById("studio-main").addEventListener("change", function (event) {
+      if (event.target.id !== "log-period") return;
+      logPeriod = event.target.value;
+      logShown = 20;
+      renderStudio();
+      var select = document.getElementById("log-period");
+      if (select) select.focus();
     });
     document.getElementById("studio-main").addEventListener("input", function (event) {
       var boardForm = event.target.closest && event.target.closest("form[data-board-id]");
@@ -9185,6 +9504,8 @@
       });
       cloud.profile = null;
       cloud.directory = null;
+      cloud.clubStats = null;
+      cloud.logTargets = null;
       cloud.snap = {};
       cloud.logSnap = {};
       state.userId = "";
@@ -9241,8 +9562,8 @@
   function boardAnswerHtml(post) {
     return "<p><strong>관리자 답변</strong><br>" + esc(post.answer) + "</p>";
   }
-  function boardPostHead(post) {
-    return '<article class="qa-board-item"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + "</p><p>" + esc(post.body) + "</p>";
+  function boardPostHead(post, tools) {
+    return '<article class="qa-board-item" data-post-id="' + esc(post.id) + '"><p class="exp-meta">' + esc(post.nickname || "회원") + " · " + esc(formatDate(post.created_at)) + (post.is_public === false ? ' · <span class="qa-private">비공개</span>' : "") + (tools || "") + "</p><p>" + esc(post.body) + "</p>";
   }
   function boardAdminItem(post, canAnswer) {
     var id = esc(post.id);
@@ -9322,6 +9643,12 @@
       delete boardEditing[id];
       delete boardDrafts[id];
       boardJustSaved = [id].concat(boardJustSaved.filter(function (x) { return x !== id; }));
+      // 질문 본문은 기록에 옮기지 않는다(비공개 질문일 수 있음). 화면에서 질문 번호로 찾아 보여 준다.
+      state.logs.push({
+        logId: nextLogId(), adminId: currentUser().authorId, recordId: "", targetType: "qa", targetId: id,
+        action: "Q&A 답변", beforeStatus: "", afterStatus: "", reason: "", createdAt: new Date().toISOString()
+      });
+      persistLogs();
       renderStudio();
       pipToast("답변을 저장했어요");
     }, function () {
@@ -9394,28 +9721,35 @@
       cloudSetModes();
       // 회원관리 목록은 관리자·지도교수만 요청한다. (DB 함수도 그 두 역할에게만 내용을 준다)
       var directoryJob = Promise.resolve();
+      var clubJob = Promise.resolve();
       cloud.directory = null;
+      cloud.clubStats = null;
+      cloud.logTargets = null;
+      var targetJob = Promise.resolve();
       if (admin || supervisor) {
+        targetJob = loadLogTargets().then(function (map) { if (seq === cloud.loadSeq) cloud.logTargets = map; });
         directoryJob = c.rpc("member_directory").then(function (res) {
           if (seq === cloud.loadSeq) cloud.directory = res.error ? null : (res.data || []);
         }, function () { cloud.directory = null; });
+        clubJob = loadClubStats().then(function (rows) { if (seq === cloud.loadSeq) cloud.clubStats = rows; });
       }
       var logsJob = Promise.resolve();
       if (!admin && !supervisor) { state.logs = []; cloud.logSnap = {}; }
       else {
-        logsJob = c.from("admin_logs").select("id,data").order("created_at", { ascending: true }).then(function (res) {
+        logsJob = c.from("admin_logs").select("id,admin_id,data").order("created_at", { ascending: true }).then(function (res) {
           if (seq !== cloud.loadSeq) return;
           if (res.error) throw res.error;
           cloud.logSnap = {};
           state.logs = (res.data || []).map(function (row) {
             var log = row.data || {};
             log.logId = row.id;
+            if (row.admin_id) log.adminId = row.admin_id;
             cloud.logSnap[row.id] = true;
             return log;
           });
         });
       }
-      return Promise.all([logsJob, cloudLoadBoard(), directoryJob]);
+      return Promise.all([logsJob, cloudLoadBoard(), directoryJob, clubJob, targetJob]);
     });
   }
 
